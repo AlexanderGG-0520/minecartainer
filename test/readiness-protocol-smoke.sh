@@ -40,11 +40,33 @@ if validate_readiness_config; then
   exit 1
 fi
 unset READINESS_PING_TIMEOUT
+SERVER_PID_FILE="$test_root/probe.pid"
+write_server_process_marker "$BASHPID"
+server_process_probe || { echo 'valid process marker failed probe' >&2; exit 1; }
+printf '%s 0\n' "$BASHPID" > "$SERVER_PID_FILE"
+if server_process_probe; then
+  echo 'PID reuse marker passed liveness probe' >&2
+  exit 1
+fi
+printf '%s\n' "$BASHPID" > "$SERVER_PID_FILE"
+if server_process_probe; then
+  echo 'legacy or incomplete process marker passed liveness probe' >&2
+  exit 1
+fi
+unset SERVER_PID_FILE
 
 start_fixture() {
-  local mode="$1" port="$2" delay="${3:-0}"
-  python3 test/fixtures/minecraft-status-server.py "$mode" "$port" "$delay" &
+  local mode="$1" port="$2" delay="${3:-0}" host="${4:-127.0.0.1}"
+  rm -f "$test_root/fixture.port"
+  python3 test/fixtures/minecraft-status-server.py "$mode" "$port" "$delay" \
+    "$test_root/fixture.port" "$host" &
   fixture_pid=$!
+  for _ in {1..100}; do
+    [[ -s "$test_root/fixture.port" ]] && return 0
+    sleep 0.02
+  done
+  echo "status fixture failed to bind ${host}:${port}" >&2
+  return 1
 }
 stop_fixture() {
   [[ -z "$fixture_pid" ]] || kill "$fixture_pid" 2>/dev/null || true
@@ -52,7 +74,7 @@ stop_fixture() {
   fixture_pid=''
 }
 free_port() {
-  python3 -c 'import socket; sock = socket.socket(); sock.bind(("127.0.0.1", 0)); print(sock.getsockname()[1]); sock.close()'
+  python3 -c 'import socket, sys; host=sys.argv[1] if len(sys.argv)>1 else "127.0.0.1"; family=socket.AF_INET6 if ":" in host else socket.AF_INET; sock=socket.socket(family); sock.bind((host, 0)); print(sock.getsockname()[1]); sock.close()' "${1:-127.0.0.1}"
 }
 
 status_port="$(free_port)"
@@ -66,6 +88,29 @@ for _ in {1..30}; do
   sleep 0.05
 done
 minecraft_status_ping 127.0.0.1 "$status_port" 1
+stop_fixture
+
+for invalid_mode in bad-json wrong-id truncated; do
+  invalid_port="$(free_port)"
+  start_fixture "$invalid_mode" "$invalid_port"
+  if minecraft_status_ping 127.0.0.1 "$invalid_port" 1; then
+    echo "${invalid_mode} status response passed readiness" >&2
+    exit 1
+  fi
+  stop_fixture
+done
+
+stall_port="$(free_port)"
+start_fixture stall "$stall_port"
+if minecraft_status_ping 127.0.0.1 "$stall_port" 1; then
+  echo 'stalled status response passed readiness' >&2
+  exit 1
+fi
+stop_fixture
+
+ipv6_port="$(free_port ::1)"
+start_fixture status "$ipv6_port" 0 ::1
+minecraft_status_ping ::1 "$ipv6_port" 1
 stop_fixture
 
 tcp_port="$(free_port)"

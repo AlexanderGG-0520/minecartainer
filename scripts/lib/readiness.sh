@@ -41,6 +41,30 @@ mc_status_read_varint() {
   return 1
 }
 
+mc_status_varint_width() {
+  local value="$1" width=1
+  while (( value >= 128 )); do
+    value=$((value >> 7))
+    width=$((width + 1))
+  done
+  printf '%s\n' "$width"
+}
+
+mc_status_read_payload() {
+  local fd="$1" length="$2" raw byte payload=""
+  local -a bytes=()
+  raw="$(dd bs=1 count="$length" <&"$fd" 2>/dev/null | od -An -v -tu1)" || return 1
+  raw="${raw//$'\n'/ }"
+  read -r -a bytes <<< "$raw"
+  (( ${#bytes[@]} == length )) || return 1
+  for byte in "${bytes[@]}"; do
+    (( byte > 0 )) || return 1
+    printf -v byte '\\%03o' "$byte"
+    payload+="$byte"
+  done
+  printf '%s' "$payload"
+}
+
 get_readiness_port() {
   local configured
   if [[ -n "${READINESS_PORT+x}" ]]; then
@@ -110,13 +134,9 @@ minecraft_status_ping() {
     (( packet_id == 0 )) || exit 1
     response_length="$(mc_status_read_varint 9)" || exit 1
     (( response_length > 0 && response_length <= packet_length )) || exit 1
-    payload=""
-    for ((i=0; i<response_length; i++)); do
-      byte="$(mc_status_read_byte 9)" || exit 1
-      (( byte > 0 )) || exit 1
-      printf -v ch "\\$(printf "%03o" "$byte")"
-      payload+="$ch"
-    done
+    expected_packet_length=$((1 + $(mc_status_varint_width "$response_length") + response_length))
+    (( packet_length == expected_packet_length )) || exit 1
+    payload="$(mc_status_read_payload 9 "$response_length")" || exit 1
     printf "%b" "$payload" | jq -e ".version.name | type == \"string\" and length > 0" >/dev/null
   ' _ "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/readiness.sh" \
     "$host" "$port" "$(mc_status_handshake "$host" "$port")" 2>/dev/null
@@ -129,7 +149,10 @@ validate_readiness_config() {
   host="$(get_readiness_host)" || return 1
   local poll_interval="${READINESS_POLL_INTERVAL:-1}"
   [[ -n "$host" ]] || { log ERROR "READINESS_HOST must not be empty"; return 1; }
-  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || { log ERROR "Invalid readiness port: ${port}"; return 1; }
+  if [[ ! "$port" =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
+    log ERROR "Invalid readiness port: ${port}"
+    return 1
+  fi
   [[ "$timeout_seconds" =~ ^[1-9][0-9]*$ ]] || { log ERROR "Invalid READINESS_PING_TIMEOUT: ${timeout_seconds}"; return 1; }
   [[ "$poll_interval" =~ ^[1-9][0-9]*([.][0-9]+)?$ ]] || { log ERROR "Invalid READINESS_POLL_INTERVAL: ${poll_interval}"; return 1; }
 }
@@ -142,12 +165,38 @@ clear_server_process_marker() {
   safe_rm_f "${SERVER_PID_FILE:-/tmp/minecraft-server.pid}"
 }
 
-server_process_probe() {
-  local pid_file="${SERVER_PID_FILE:-/tmp/minecraft-server.pid}" pid
-  [[ -s "$pid_file" ]] || return 1
-  IFS= read -r pid < "$pid_file" || return 1
+server_process_start_time() {
+  local pid="$1" stat rest
+  local -a fields=()
   [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
-  kill -0 "$pid" 2>/dev/null
+  stat="$(<"/proc/${pid}/stat")" || return 1
+  rest="${stat##*) }"
+  read -r -a fields <<< "$rest"
+  [[ ${#fields[@]} -gt 19 && "${fields[19]}" =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "${fields[19]}"
+}
+
+write_server_process_marker() {
+  local pid="$1" start_time marker_tmp
+  local pid_file="${SERVER_PID_FILE:-/tmp/minecraft-server.pid}"
+  start_time="$(server_process_start_time "$pid")" || return 1
+  marker_tmp="$(mktemp "${pid_file}.tmp.XXXXXX")" || return 1
+  if ! printf '%s %s\n' "$pid" "$start_time" > "$marker_tmp" \
+    || ! chmod 0644 "$marker_tmp" \
+    || ! mv -fT -- "$marker_tmp" "$pid_file"; then
+    safe_rm_f "$marker_tmp" || true
+    return 1
+  fi
+}
+
+server_process_probe() {
+  local pid_file="${SERVER_PID_FILE:-/tmp/minecraft-server.pid}" pid expected_start actual_start extra
+  [[ -s "$pid_file" ]] || return 1
+  IFS=' ' read -r pid expected_start extra < "$pid_file" || return 1
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  [[ "$expected_start" =~ ^[0-9]+$ && -z "$extra" ]] || return 1
+  actual_start="$(server_process_start_time "$pid")" || return 1
+  [[ "$actual_start" == "$expected_start" ]] && kill -0 "$pid" 2>/dev/null
 }
 
 publish_readiness() {

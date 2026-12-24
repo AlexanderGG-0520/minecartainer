@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2030,SC2032,SC2329 # Test state is scoped to subshells and the signal handler is invoked by trap.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 source ./scripts/lib/readiness.sh
@@ -58,6 +59,41 @@ cleanup() {
 trap cleanup EXIT
 export READINESS_TEST_DIR="$test_root/data"
 mkdir -p "$READINESS_TEST_DIR"
+stop_fixture() {
+  [[ -z "$fixture_pid" ]] || kill "$fixture_pid" 2>/dev/null || true
+  [[ -z "$fixture_pid" ]] || wait "$fixture_pid" 2>/dev/null || true
+  fixture_pid=''
+}
+
+python3 test/fixtures/minecraft-status-server.py status 0 0 "$READINESS_TEST_DIR/competition.port" &
+fixture_pid=$!
+if ! timeout 10 bash -c 'until [[ -s "$1/competition.port" ]]; do sleep 0.05; done' _ "$READINESS_TEST_DIR"; then
+  echo 'port competition fixture did not start' >&2
+  exit 1
+fi
+competition_port="$(cat "$READINESS_TEST_DIR/competition.port")"
+minecraft_status_ping 127.0.0.1 "$competition_port" 2
+if (
+  source ./scripts/lib/logging.sh
+  source ./scripts/lib/filesystem.sh
+  source ./scripts/lib/numeric_validation.sh
+  source ./scripts/lib/shutdown.sh
+  source ./scripts/lib/runtime_launch.sh
+  DATA_DIR="$READINESS_TEST_DIR"
+  SERVER_PORT="$competition_port"
+  SERVER_PID_FILE="$READINESS_TEST_DIR/competition.pid"
+  READY_DELAY=0
+  SHUTDOWN_WAIT_TIMEOUT=0
+  SHUTDOWN_TERM_WAIT=1
+  cleanup_rcon_lock_on_boot() { :; }
+  run_rcon_startup_commands() { :; }
+  run_server bash -c 'exit 23'
+) > "$test_root/competition.log" 2>&1; then
+  echo 'competing Minecraft listener masked a dead server process' >&2
+  exit 1
+fi
+[[ ! -e "$READINESS_TEST_DIR/.ready" ]] || { echo 'port competition published readiness' >&2; exit 1; }
+stop_fixture
 
 start_worker() {
   local fixture_delay="${1:-0}"
@@ -85,12 +121,6 @@ start_worker() {
   SERVER_PID_FILE="$READINESS_TEST_DIR/server.pid" server_process_probe \
     || { echo 'live server process failed liveness probe' >&2; return 1; }
 }
-stop_fixture() {
-  [[ -z "$fixture_pid" ]] || kill "$fixture_pid" 2>/dev/null || true
-  [[ -z "$fixture_pid" ]] || wait "$fixture_pid" 2>/dev/null || true
-  fixture_pid=''
-}
-
 start_worker 1
 kill -KILL "$child_pid"
 wait "$worker_pid" 2>/dev/null || true

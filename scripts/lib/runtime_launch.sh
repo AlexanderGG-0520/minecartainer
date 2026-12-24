@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# shellcheck source=scripts/lib/readiness.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/readiness.sh"
 
 # Java 8 predates launcher @argument files. Parse the same token syntax without
@@ -92,7 +93,7 @@ run_server() {
   fi
   SERVER_PID=$!
   SERVER_PID_FILE="${SERVER_PID_FILE:-/tmp/minecraft-server.pid}"
-  printf '%s\n' "$SERVER_PID" > "$SERVER_PID_FILE" || {
+  write_server_process_marker "$SERVER_PID" || {
     signal_server_process TERM
     wait "$SERVER_PID" >/dev/null 2>&1 || true
     return 1

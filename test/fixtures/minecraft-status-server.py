@@ -10,9 +10,11 @@ mode = sys.argv[1]
 port = int(sys.argv[2])
 delay = float(sys.argv[3]) if len(sys.argv) > 3 else 0
 port_file = sys.argv[4] if len(sys.argv) > 4 else None
-server = socket.socket()
+host = sys.argv[5] if len(sys.argv) > 5 else "127.0.0.1"
+family = socket.AF_INET6 if ":" in host else socket.AF_INET
+server = socket.socket(family)
 server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-server.bind(("127.0.0.1", port))
+server.bind((host, port))
 server.listen(8)
 if port_file:
     with open(port_file, "w", encoding="ascii") as output:
@@ -37,7 +39,7 @@ def read_varint(conn):
 while True:
     conn, _ = server.accept()
     with conn:
-        if mode == "tcp-only":
+        if mode == "tcp-only" or mode == "stall":
             time.sleep(5)
             continue
         try:
@@ -49,8 +51,13 @@ while True:
             request = conn.recv(request_size)
             if not request or request[0] != 0:
                 continue
-            status = json.dumps({"version": {"name": "fixture-日本語", "protocol": 763}}).encode()
-            response = b"\x00" + bytes([len(status)]) + status
-            conn.sendall(bytes([len(response)]) + response)
+            if mode == "bad-json":
+                status = b'{"version":{"name":}}'
+            else:
+                status = json.dumps({"version": {"name": "fixture-日本語", "protocol": 763}}).encode()
+            packet_id = b"\x01" if mode == "wrong-id" else b"\x00"
+            response = packet_id + bytes([len(status)]) + status
+            frame_length = len(response) + (8 if mode == "truncated" else 0)
+            conn.sendall(bytes([frame_length]) + response)
         except (EOFError, OSError, ValueError):
             pass
