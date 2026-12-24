@@ -70,7 +70,7 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} \
 -Djava.net.preferIPv4Addresses=true \
 -Duser.timezone=${LOG_TZ}"
 
-log INFO "JAVA_TOOL_OPTIONS=${JAVA_TOOL_OPTIONS}"
+log INFO "JAVA_TOOL_OPTIONS configured"
 
 # ============================================================
 # Environment defaults (non server.properties)

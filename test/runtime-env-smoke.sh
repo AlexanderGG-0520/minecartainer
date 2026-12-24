@@ -34,24 +34,24 @@ fi
 exit 1
 EOF
 
-cat > "$tmp/bin/grep" <<'EOF'
+cat > "$tmp/bin/awk" <<'EOF'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-if [[ "${1:-}" == "^ID=" && "${2:-}" == "/etc/os-release" ]]; then
-  printf '%s\n' "ID=runtime-env-smoke"
+if [[ "${3:-}" == "key=ID" ]]; then
+  printf '%s\n' "runtime-env-smoke"
   exit 0
 fi
 
-if [[ "${1:-}" == "^VERSION_ID=" && "${2:-}" == "/etc/os-release" ]]; then
-  printf '%s\n' "VERSION_ID=1"
+if [[ "${3:-}" == "key=VERSION_ID" ]]; then
+  printf '%s\n' "1"
   exit 0
 fi
 
-exec /usr/bin/grep "$@"
+exec /usr/bin/awk "$@"
 EOF
 
-chmod +x "$tmp/bin/java" "$tmp/bin/uname" "$tmp/bin/grep"
+chmod +x "$tmp/bin/java" "$tmp/bin/uname" "$tmp/bin/awk"
 
 PATH="$tmp/bin:$PATH"
 

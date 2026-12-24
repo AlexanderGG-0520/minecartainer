@@ -483,10 +483,12 @@ run_signal_group_smoke() {
   local calls="${sig_tmp}/kill-calls"
   kill() { printf '%s\n' "$*" >> "${calls}"; }
   SERVER_PID=4242
+  SERVER_HAS_PROCESS_GROUP=true
   signal_server_process TERM
   test "$(sed -n '1p' "${calls}")" = '-0 4242'
-  test "$(sed -n '2p' "${calls}")" = '-TERM 4242'
-  test "$(sed -n '3p' "${calls}")" = '-TERM -4242'
+  test "$(sed -n '2p' "${calls}")" = '-TERM -4242'
+  test "$(wc -l < "${calls}")" -eq 2
+  unset SERVER_HAS_PROCESS_GROUP
   unset -f kill
 }
 

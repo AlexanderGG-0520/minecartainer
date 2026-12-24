@@ -1,12 +1,18 @@
 # shellcheck shell=bash
 
+os_release_field() {
+  awk -F= -v key="$1" '$1 == key { gsub(/"/, "", $2); print $2; exit }' /etc/os-release
+}
+
 detect_runtime_env() {
   log INFO "Detecting runtime environment..."
 
   # ---- OS ----
   if [[ -f /etc/os-release ]]; then
-    RUNTIME_OS="$(grep '^ID=' /etc/os-release | cut -d= -f2 | tr -d '"')"
-    RUNTIME_OS_VERSION="$(grep '^VERSION_ID=' /etc/os-release | cut -d= -f2 | tr -d '"')"
+    RUNTIME_OS="$(os_release_field ID)" || return 1
+    [[ -n "${RUNTIME_OS}" ]] || RUNTIME_OS="unknown"
+    RUNTIME_OS_VERSION="$(os_release_field VERSION_ID)" || return 1
+    [[ -n "${RUNTIME_OS_VERSION}" ]] || RUNTIME_OS_VERSION="unknown"
   else
     RUNTIME_OS="unknown"
     RUNTIME_OS_VERSION="unknown"

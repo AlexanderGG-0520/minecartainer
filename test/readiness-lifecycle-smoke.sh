@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+cd "$(dirname "$0")/.."
+
+if [[ "${1:-}" == install-failure || "${1:-}" == install-only ]]; then
+  test_mode="$1"
+  __SOURCED=1 source ./entrypoint.sh ignored
+  DATA_DIR="$READINESS_TEST_DIR"
+  EULA=true
+  TYPE=vanilla
+  ENABLE_RCON=false
+  preflight
+  if [[ "$test_mode" == install-failure ]]; then
+    install() { return 23; }
+  else
+    install() { :; }
+    INSTALL_ONLY=true
+  fi
+  run_runtime_phase
+  exit $?
+fi
+
+if [[ "${1:-}" == worker ]]; then
+  source ./scripts/lib/logging.sh
+  source ./scripts/lib/filesystem.sh
+  source ./scripts/lib/numeric_validation.sh
+  source ./scripts/lib/shutdown.sh
+  source ./scripts/lib/runtime_launch.sh
+  DATA_DIR="$READINESS_TEST_DIR"
+  TYPE=velocity
+  READY_DELAY=0
+  SHUTDOWN_WAIT_TIMEOUT=0
+  SHUTDOWN_TERM_WAIT=2
+  cleanup_rcon_lock_on_boot() { :; }
+  run_rcon_startup_commands() { :; }
+  trap graceful_shutdown TERM
+  # shellcheck disable=SC2016 # The child expands its own PID and environment.
+  run_server bash -c 'printf "%s\n" "$$" > "$READINESS_TEST_DIR/child.pid"; exec sleep 60'
+  exit $?
+fi
+
+test_root="$(mktemp -d)"
+worker_pid=''
+child_pid=''
+cleanup() {
+  [[ -z "$worker_pid" ]] || kill -KILL "$worker_pid" 2>/dev/null || true
+  [[ -z "$child_pid" ]] || kill -KILL "$child_pid" 2>/dev/null || true
+  rm -rf "$test_root"
+}
+trap cleanup EXIT
+export READINESS_TEST_DIR="$test_root/data"
+mkdir -p "$READINESS_TEST_DIR"
+
+start_worker() {
+  rm -f "$READINESS_TEST_DIR/child.pid"
+  bash "$0" worker > "$test_root/worker.log" 2>&1 &
+  worker_pid=$!
+  # shellcheck disable=SC2016 # The child expands its positional argument.
+  if ! timeout 10 bash -c 'until [[ -f "$1/.ready" && -s "$1/child.pid" ]]; do sleep 0.05; done' _ "$READINESS_TEST_DIR"; then
+    cat "$test_root/worker.log" >&2
+    return 1
+  fi
+  child_pid="$(cat "$READINESS_TEST_DIR/child.pid")"
+}
+
+start_worker
+kill -KILL "$child_pid"
+wait "$worker_pid" 2>/dev/null || true
+worker_pid='' child_pid=''
+[[ ! -e "$READINESS_TEST_DIR/.ready" ]] || { echo 'readiness survived server crash' >&2; exit 1; }
+
+start_worker
+kill -TERM "$worker_pid"
+wait "$worker_pid"
+worker_pid='' child_pid=''
+[[ ! -e "$READINESS_TEST_DIR/.ready" ]] || { echo 'readiness survived SIGTERM' >&2; exit 1; }
+
+start_worker
+kill -KILL "$worker_pid"
+wait "$worker_pid" 2>/dev/null || true
+worker_pid=''
+kill -KILL "$child_pid" 2>/dev/null || true
+child_pid=''
+[[ -e "$READINESS_TEST_DIR/.ready" ]] || { echo 'SIGKILL fixture did not leave readiness' >&2; exit 1; }
+
+# A new process must clear an uncatchable SIGKILL's stale marker before install.
+if (
+  __SOURCED=1 source ./entrypoint.sh
+  DATA_DIR="$READINESS_TEST_DIR"
+  EULA=''
+  preflight
+) > "$test_root/preflight.log" 2>&1; then
+  echo 'preflight unexpectedly succeeded' >&2
+  exit 1
+fi
+[[ ! -e "$READINESS_TEST_DIR/.ready" ]] || { echo 'restart left stale readiness' >&2; exit 1; }
+
+touch "$READINESS_TEST_DIR/.ready"
+if bash "$0" install-failure > "$test_root/install.log" 2>&1; then
+  echo 'failed installation unexpectedly succeeded' >&2
+  exit 1
+fi
+[[ ! -e "$READINESS_TEST_DIR/.ready" ]] || { echo 'failed install left stale readiness' >&2; exit 1; }
+
+touch "$READINESS_TEST_DIR/.ready"
+bash "$0" install-only > "$test_root/install-only.log" 2>&1
+[[ ! -e "$READINESS_TEST_DIR/.ready" ]] || { echo 'install-only left stale readiness' >&2; exit 1; }
+
+start_worker
+kill -TERM "$worker_pid"
+wait "$worker_pid"
+worker_pid='' child_pid=''
+[[ ! -e "$READINESS_TEST_DIR/.ready" ]] || { echo 'second restart left readiness' >&2; exit 1; }
+echo 'readiness lifecycle smoke passed'

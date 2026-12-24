@@ -4,6 +4,9 @@ preflight() {
   log INFO "Preflight checks..."
 
   [[ -d "${DATA_DIR}" ]] || die "${DATA_DIR} does not exist"
+  # A previous container may have been killed before it removed readiness.
+  # Clear it before any validation that can abort startup.
+  safe_rm_f "${DATA_DIR}/.ready" || return 1
   touch "${DATA_DIR}/.write_test" 2>/dev/null || die "${DATA_DIR} is not writable"
   safe_rm_f "${DATA_DIR}/.write_test"
 
@@ -65,6 +68,5 @@ preflight() {
 
   validate_shutdown_numeric_config preflight || return 1
 
-  safe_rm_f "${DATA_DIR}/.ready"
   log INFO "Preflight OK"
 }

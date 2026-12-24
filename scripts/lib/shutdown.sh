@@ -135,10 +135,15 @@ signal_server_process() {
   local signal="$1"
 
   if [[ -n "${SERVER_PID:-}" ]] && kill -0 "${SERVER_PID}" 2>/dev/null; then
+    if [[ "${SERVER_HAS_PROCESS_GROUP:-false}" == true ]]; then
+      log WARN "[shutdown] sending ${signal} to server process group -${SERVER_PID}"
+      if kill "-${signal}" "-${SERVER_PID}" 2>/dev/null; then
+        return 0
+      fi
+      log WARN "[shutdown] failed to signal server process group; falling back to pid ${SERVER_PID}"
+    fi
     log WARN "[shutdown] sending ${signal} to server pid ${SERVER_PID}"
     kill "-${signal}" "${SERVER_PID}" 2>/dev/null || true
-    log WARN "[shutdown] sending ${signal} to server process group -${SERVER_PID}"
-    kill "-${signal}" "-${SERVER_PID}" 2>/dev/null || true
   else
     log WARN "[shutdown] no live SERVER_PID available for ${signal} fallback"
   fi
