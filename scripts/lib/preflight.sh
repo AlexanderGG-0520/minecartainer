@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/readiness.sh"
 
 preflight() {
   log INFO "Preflight checks..."
@@ -7,6 +8,7 @@ preflight() {
   # A previous container may have been killed before it removed readiness.
   # Clear it before any validation that can abort startup.
   safe_rm_f "${DATA_DIR}/.ready" || return 1
+  clear_server_process_marker || return 1
   touch "${DATA_DIR}/.write_test" 2>/dev/null || die "${DATA_DIR} is not writable"
   safe_rm_f "${DATA_DIR}/.write_test"
 
@@ -67,6 +69,7 @@ preflight() {
   fi
 
   validate_shutdown_numeric_config preflight || return 1
+  validate_readiness_config || return 1
 
   log INFO "Preflight OK"
 }

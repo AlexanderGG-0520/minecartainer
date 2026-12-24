@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+source /scripts/lib/readiness.sh
+minecraft_status_ping "$(get_readiness_host)" \
+  "$(get_readiness_port)" \
+  "${READINESS_PING_TIMEOUT:-2}"

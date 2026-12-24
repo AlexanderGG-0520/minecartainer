@@ -33,6 +33,7 @@ jobs:
             java @"$work/jvm.args" -cp "$work" JavaArgsProbe > "$work/expected"
           docker run --rm --entrypoint bash -v "$work:/qa:ro" minecraft-server:java-args -c '
             source /scripts/lib/runtime_launch.sh
+            source /scripts/lib/readiness.sh
             JAVA_MAJOR="${1}"
             JVM_ARGS_FILE=/qa/jvm.args
             run_server() { "$@"; }

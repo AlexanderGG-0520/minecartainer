@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+source "$(dirname -- "${BASH_SOURCE[0]}")/readiness.sh"
 
 # Java 8 predates launcher @argument files. Parse the same token syntax without
 # executing the file as shell code. The caller owns JAVA_LAUNCH_ARGS.
@@ -70,10 +71,14 @@ run_java_server() {
 
 run_server() {
   local ready_delay="${READY_DELAY:-5}"
+  local readiness_host readiness_port
+  readiness_host="$(get_readiness_host)" || return 1
+  readiness_port="$(get_readiness_port)" || return 1
 
   validate_shutdown_numeric_value runtime READY_DELAY nonnegative "${ready_delay}" || return 1
 
   cleanup_rcon_lock_on_boot
+  clear_readiness || return 1
 
   if command -v setsid >/dev/null 2>&1; then
     # shellcheck disable=SC2034 # Read by signal_server_process in shutdown.sh.
@@ -86,17 +91,36 @@ run_server() {
     "$@" &
   fi
   SERVER_PID=$!
+  SERVER_PID_FILE="${SERVER_PID_FILE:-/tmp/minecraft-server.pid}"
+  printf '%s\n' "$SERVER_PID" > "$SERVER_PID_FILE" || {
+    signal_server_process TERM
+    wait "$SERVER_PID" >/dev/null 2>&1 || true
+    return 1
+  }
 
   local elapsed=0
   while (( elapsed < ready_delay )); do
     if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
       local early_status=0
       wait "$SERVER_PID" || early_status=$?
+      safe_rm_f "${SERVER_PID_FILE}" 2>/dev/null || true
       safe_rm_f "${DATA_DIR}/.ready" 2>/dev/null || true
       return "$early_status"
     fi
     sleep 1
     elapsed=$((elapsed + 1))
+  done
+
+  log INFO "Waiting for Minecraft status response on ${readiness_host}:${readiness_port}"
+  while ! minecraft_status_ping "${readiness_host}" "${readiness_port}" "${READINESS_PING_TIMEOUT:-2}"; do
+    if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
+      local early_status=0
+      wait "${SERVER_PID}" || early_status=$?
+      safe_rm_f "${SERVER_PID_FILE}" 2>/dev/null || true
+      clear_readiness 2>/dev/null || true
+      return "$early_status"
+    fi
+    sleep "${READINESS_POLL_INTERVAL:-1}"
   done
 
   if ! run_rcon_startup_commands; then
@@ -109,22 +133,28 @@ run_server() {
       signal_server_process TERM
     fi
     wait "${SERVER_PID}" >/dev/null 2>&1 || true
+    safe_rm_f "${SERVER_PID_FILE}" 2>/dev/null || true
     return 1
   fi
 
   if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
     local early_status=0
     wait "${SERVER_PID}" || early_status=$?
+    safe_rm_f "${SERVER_PID_FILE}" 2>/dev/null || true
     safe_rm_f "${DATA_DIR}/.ready" 2>/dev/null || true
     return "${early_status}"
   fi
   if kill -0 "${SERVER_PID}" 2>/dev/null; then
-    touch "${DATA_DIR}/.ready" 2>/dev/null || log WARN "Failed to create readiness file: ${DATA_DIR}/.ready"
-    log INFO "Readiness file created"
+    if publish_readiness; then
+      log INFO "Readiness file created"
+    else
+      log ERROR "Failed to create readiness file: ${DATA_DIR}/.ready"
+    fi
   fi
 
   local status=0
   wait "$SERVER_PID" || status=$?
+  safe_rm_f "${SERVER_PID_FILE}" 2>/dev/null || true
   safe_rm_f "${DATA_DIR}/.ready" 2>/dev/null || true
   return "$status"
 }

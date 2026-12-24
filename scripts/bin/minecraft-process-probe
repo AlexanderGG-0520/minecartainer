@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+source /scripts/lib/readiness.sh
+server_process_probe

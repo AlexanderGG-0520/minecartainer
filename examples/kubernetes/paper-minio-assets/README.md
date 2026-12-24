@@ -14,7 +14,7 @@ It demonstrates:
 * Configs sync from an S3-compatible prefix.
 * `PLUGINS_REMOVE_EXTRA=false` and `CONFIGS_REMOVE_EXTRA=false`.
 * `terminationGracePeriodSeconds: 240`.
-* A readiness probe based on `/data/.ready`.
+* A two-hour startup probe, marker-and-protocol readiness probe, and process liveness probe.
 * Deployment strategy `Recreate`.
 * A simple TCP `ClusterIP` Service for port `25565`.
 
@@ -119,9 +119,13 @@ secret value before use.
 
 ## Why `/data/.ready`
 
-The readiness probe checks for `/data/.ready`. The image creates this file only after the runtime has
-survived its readiness delay, and removes it during shutdown. This lets Kubernetes stop routing traffic
-to the pod during controlled termination.
+The startup probe allows up to two hours for the launched server process to appear. The readiness probe
+requires both `/data/.ready` and a successful Minecraft Server List Ping. Minecartainer publishes
+the marker only after the server answers a ping and configured startup RCON commands finish. Liveness
+checks whether the launched server process is still alive; a slow mod load therefore does not look like a
+dead process. A server with status ping disabled remains alive but NotReady. The runtime removes the
+marker when it observes shutdown. After an uncatchable `SIGKILL`,
+the next container clears a stale marker during preflight.
 
 ## S3 Safety Notes
 

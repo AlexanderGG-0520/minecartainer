@@ -87,6 +87,7 @@ jobs:
           source ./scripts/lib/velocity_config.sh
           source ./scripts/lib/server_install.sh
           source ./scripts/lib/runtime_launch.sh
+          source ./scripts/lib/readiness.sh
           source ./scripts/lib/world_install.sh
           source ./scripts/lib/world_reset.sh
           source ./scripts/lib/server_properties.sh
@@ -201,6 +202,7 @@ jobs:
           declare -F install_velocity_server_artifact >/dev/null
           declare -F install_server >/dev/null
           declare -F run_server >/dev/null
+          declare -F minecraft_status_ping >/dev/null
           declare -F runtime >/dev/null
           declare -F validate_world_install_paths >/dev/null
           declare -F install_world >/dev/null

@@ -7,7 +7,7 @@ This example shows a minimal Paper server on Kubernetes using:
 * `TYPE=paper` and an explicit `VERSION`.
 * RCON credentials from a Kubernetes Secret.
 * `terminationGracePeriodSeconds: 240`.
-* A readiness probe based on `/data/.ready`.
+* A two-hour startup probe, marker-and-protocol readiness probe, and process liveness probe.
 * Deployment strategy `Recreate`.
 * A simple TCP `ClusterIP` Service for port `25565`.
 
@@ -71,10 +71,13 @@ secret value before use.
 
 ## Why `/data/.ready`
 
-The readiness probe checks for `/data/.ready`. The image creates this file only after the runtime has
-survived its readiness delay. During termination the entrypoint TERM handler owns shutdown, so you should
-not rely on `/data/.ready` being removed immediately during controlled termination; treat it primarily as
-a startup-readiness signal in this configuration.
+The startup probe allows up to two hours for the launched server process to appear. The readiness probe
+requires both `/data/.ready` and a successful Minecraft Server List Ping. Minecartainer publishes
+the marker only after the server answers a ping and configured startup RCON commands finish. Liveness
+checks whether the launched server process is still alive; a slow mod load therefore does not look like a
+dead process. A server with status ping disabled remains alive but NotReady. The runtime removes the
+marker when it observes shutdown. After an uncatchable `SIGKILL`,
+the next container clears a stale marker during preflight.
 
 ## Volume safety
 

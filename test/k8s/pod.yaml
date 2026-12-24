@@ -39,11 +39,23 @@ spec:
         requests:
           memory: "1Gi"
           cpu: "0.5"
+      startupProbe:
+        exec:
+          command: ["/usr/local/bin/minecraft-process-probe"]
+        periodSeconds: 10
+        timeoutSeconds: 3
+        failureThreshold: 720
       readinessProbe:
         exec:
-          command: ["test", "-f", "/data/.ready"]
-        initialDelaySeconds: 5
-        periodSeconds: 5
+          command: ["bash", "-c", "test -f /data/.ready && /usr/local/bin/minecraft-status-probe"]
+        periodSeconds: 10
+        timeoutSeconds: 3
+        failureThreshold: 3
+      livenessProbe:
+        exec:
+          command: ["/usr/local/bin/minecraft-process-probe"]
+        periodSeconds: 30
+        timeoutSeconds: 3
         failureThreshold: 3
 
   volumes:

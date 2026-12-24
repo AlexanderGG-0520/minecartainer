@@ -60,11 +60,13 @@ COPY --from=zulu-repo /zulu.list /etc/apt/sources.list.d/zulu.list
 COPY --from=tools /usr/local/bin/mcrcon /usr/local/bin/mcrcon
 COPY entrypoint.sh /entrypoint.sh
 COPY scripts/lib /scripts/lib
+COPY scripts/bin/minecraft-status-probe /usr/local/bin/minecraft-status-probe
+COPY scripts/bin/minecraft-process-probe /usr/local/bin/minecraft-process-probe
 
 ARG UID=10001
 ARG GID=10001
 
-RUN chmod 0755 /entrypoint.sh /usr/local/bin/mcrcon \
+RUN chmod 0755 /entrypoint.sh /usr/local/bin/mcrcon /usr/local/bin/minecraft-status-probe /usr/local/bin/minecraft-process-probe \
  && groupadd -g "${GID}" mc \
  && useradd -m -u "${UID}" -g "${GID}" -s /bin/bash mc \
  && mkdir -p /data /mods /plugins /config /datapacks /resourcepacks \
@@ -231,13 +233,15 @@ ENV PATH="${JAVA_HOME}/bin:${PATH}"
 COPY --from=tools /usr/local/bin/mcrcon /usr/local/bin/mcrcon
 COPY entrypoint.sh /entrypoint.sh
 COPY scripts/lib /scripts/lib
+COPY scripts/bin/minecraft-status-probe /usr/local/bin/minecraft-status-probe
+COPY scripts/bin/minecraft-process-probe /usr/local/bin/minecraft-process-probe
 
 ENV RUNTIME_FLAVOR=gpu
 
 ARG UID=10001
 ARG GID=10001
 
-RUN chmod 0755 /entrypoint.sh /usr/local/bin/mcrcon \
+RUN chmod 0755 /entrypoint.sh /usr/local/bin/mcrcon /usr/local/bin/minecraft-status-probe /usr/local/bin/minecraft-process-probe \
  && groupadd -g "${GID}" mc \
  && useradd -m -u "${UID}" -g "${GID}" -s /bin/bash mc \
  && mkdir -p /data /mods /plugins /config /datapacks /resourcepacks \

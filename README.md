@@ -468,10 +468,23 @@ containers:
           secretKeyRef:
             name: minecraft-rcon
             key: password
+    startupProbe:
+      exec:
+        command: ["/usr/local/bin/minecraft-status-probe"]
+      periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 720
     readinessProbe:
       exec:
-        command: ["test", "-f", "/data/.ready"]
+        command: ["bash", "-c", "test -f /data/.ready && /usr/local/bin/minecraft-status-probe"]
       periodSeconds: 10
+      timeoutSeconds: 3
+      failureThreshold: 3
+    livenessProbe:
+      exec:
+        command: ["/usr/local/bin/minecraft-process-probe"]
+      periodSeconds: 30
+      timeoutSeconds: 3
       failureThreshold: 3
     volumeMounts:
       - name: data
@@ -479,10 +492,24 @@ containers:
 terminationGracePeriodSeconds: 240
 ```
 
-The `.ready` file is created only after the runtime survives `READY_DELAY` and is removed during
-shutdown. This delay-based marker does not confirm that Minecraft has finished
-loading or is accepting connections. Keep world data on a single-writer PVC and prefer `strategy.type: Recreate` for
+The `.ready` file is created only after the runtime survives `READY_DELAY` and
+answers a Minecraft Server List Ping on `READINESS_HOST` and
+`READINESS_PORT` (defaulting to `SERVER_PORT`, then the persisted `server-port`,
+then `25565`). The host defaults to `SERVER_IP` or the persisted `server-ip`,
+then `127.0.0.1`. A slow modded server remains alive and NotReady while it
+loads; it is not failed merely for
+exceeding `READY_DELAY`. `READINESS_PING_TIMEOUT` controls each ping timeout
+(default 2 seconds), and `READINESS_POLL_INTERVAL` controls retries (default 1
+second). If status ping is disabled or filtered, readiness stays false. The
+ping verifies the server status protocol, not successful player login. Keep
+world data on a single-writer PVC and prefer `strategy.type: Recreate` for
 Deployments that mount the same world volume.
+
+Kubernetes examples allow up to two hours for the server process to launch in
+`startupProbe`, require both the marker and a fresh status response in
+`readinessProbe`, and use a process liveness probe that avoids restarting a
+healthy but still-loading server. A server with status ping disabled remains
+alive but NotReady. The image probes use no RCON credentials.
 
 ## Startup RCON commands
 

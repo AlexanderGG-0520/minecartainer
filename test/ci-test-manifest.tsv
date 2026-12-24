@@ -34,6 +34,7 @@ test/player-list-users-smoke.sh	bash	mandatory	60
 test/plugin-s3-failure-smoke.sh	bash	mandatory	60	
 test/preflight-readiness-smoke.sh	bash	mandatory	60	
 test/readiness-lifecycle-smoke.sh	bash	mandatory	60	
+test/readiness-protocol-smoke.sh	bash	mandatory	60	
 test/release-source-resolution-smoke.sh	bash	mandatory	60	
 test/release-workflow-smoke.py	python3	mandatory	60	
 test/resourcepacks-smoke.sh	bash	mandatory	60	

@@ -132,6 +132,26 @@ The repository-wide audit and real container/Kubernetes QA remain incomplete.
 - Fix: read optional fields with `awk`, use `unknown` for absent values, and
   propagate actual read errors. Regression coverage includes absent fields.
 
+### Medium — fixed-delay readiness could advertise an unready server
+
+- Trigger: startup elapsed `READY_DELAY` while Java or a mod loader was still
+  loading, the port was closed, or a TCP listener did not speak Minecraft's
+  status protocol.
+- Impact: `/data/.ready` could exist before a Minecraft status response. A
+  Kubernetes file-only readiness probe could route traffic during this state.
+- Root cause: readiness was based on elapsed time and process presence rather
+  than the server's status response.
+- Fix: keep `READY_DELAY` as a minimum, then poll Server List Ping while the
+  server process remains alive. Publish `.ready` atomically only after a valid
+  status response and startup RCON commands. Kubernetes readiness requires both
+  `.ready` and a fresh Ping; liveness checks the process.
+- Regression coverage: deterministic status fixture covers delayed startup,
+  closed port, TCP-only listener, response timeout and UTF-8 payload. Lifecycle
+  coverage includes crash, TERM, KILL, stale readiness and process markers,
+  install failure, install-only, and repeated restart.
+- Limit: a status response does not guarantee that a real player can log in.
+  A server with status ping disabled stays alive but NotReady.
+
 ### Medium — caller-supplied Java options disclosed by entrypoint log
 
 - Trigger: a caller sets `JAVA_TOOL_OPTIONS` with sensitive values. Reproduced
@@ -186,3 +206,39 @@ Logical commits on `quality/comprehensive-audit`:
 5. Re-review compatibility, data safety, documentation and test results.
 
 No production PVC, world, cluster, or deployment may be modified.
+
+## Readiness implementation and regression coverage
+
+The working tree replaces fixed-delay readiness publication with a Minecraft
+Server List Ping loop. `READY_DELAY` remains a compatibility minimum; after it,
+the server remains alive while Ping fails. `READINESS_HOST`, `READINESS_PORT`,
+`READINESS_PING_TIMEOUT`, and `READINESS_POLL_INTERVAL` are additive settings.
+Endpoint selection honors explicit readiness settings, then `SERVER_IP` /
+`SERVER_PORT`, then persisted `server-ip` / `server-port`, and finally loopback
+and port 25565. A disabled or filtered status endpoint safely leaves the
+instance NotReady; RCON is not required. The Ping
+confirms a status response, not that a real player can log in.
+
+Kubernetes examples now use a two-hour process-startup allowance, a readiness
+check requiring both `.ready` and a fresh status response, and a process
+liveness check. This keeps slow mod loading out of liveness failures and
+prevents traffic routing before post-Ping startup commands complete. A server
+with status ping disabled stays alive but NotReady instead of being restarted
+by the startup probe.
+`test/readiness-protocol-smoke.sh` covers delayed startup, closed port,
+TCP-only service, timeout, UTF-8 status JSON, and host/port precedence.
+`test/readiness-lifecycle-smoke.sh` covers long startup, readiness publication,
+crash, SIGTERM, SIGKILL, stale marker cleanup, install failure, install-only,
+and repeated restart. Actual Fabric 1.20.1 host QA with Zulu Java 17 completed
+install, first start, status response on configured port 28655, persistent
+world reuse on restart, and SIGTERM marker cleanup. This was a host process,
+not a container. The latest full mandatory suite passed 64/64 with no
+timeouts. Bash syntax and Kubernetes YAML parsing passed. ShellCheck is not
+installed on this host.
+
+Docker remains unavailable. The cluster sandbox namespace is empty but lacks
+verified QA ownership and storage isolation; no resources were created. The
+backup publisher continues to use a same-directory hard link because it gives
+atomic no-replace publication. It deliberately fails closed on filesystems
+without hard-link support; no safe portable fallback has been established for
+NFS/SMB/CSI combinations.
