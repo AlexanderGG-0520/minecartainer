@@ -315,6 +315,15 @@ namespace name does not already exist. The test script refuses to reuse an
 existing namespace. Local Docker remains unavailable; a CI run is required to
 build the image.
 
+The first real-cluster attempt exposed a QA harness dependency change: the
+historical `minio/minio` Docker Hub image returned `ImagePullBackOff` with
+`requested access to the resource is denied`. MinIO's community server image
+is no longer publicly pullable from that registry. The QA manifest now pins a
+public community-built, source-derived MinIO image by immutable OCI digest.
+Only the new QA MinIO Deployment is being updated; the existing `minio`
+namespace was inspected read-only and remains untouched. CI must rerun with
+the corrected image before either MinIO QA path is counted as passed.
+
 ### Latest checks
 
 - `scripts/ci/run-test-manifest.sh`: 64/64 mandatory tests passed using a
