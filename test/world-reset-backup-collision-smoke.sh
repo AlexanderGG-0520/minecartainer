@@ -45,4 +45,25 @@ fi
 [[ "$(cat "$test_root/no-links/world/level.dat")" == 'world data' ]]
 [[ -f "$test_root/no-links/reset-world.flag" ]]
 [[ -z "$(find "$test_root/no-links/backups" -type f -print -quit)" ]]
+
+mkdir -p "$test_root/interrupted/world"
+printf 'world data survives interrupted backup\n' > "$test_root/interrupted/world/level.dat"
+touch "$test_root/interrupted/reset-world.flag"
+if (
+  __SOURCED=1 source ./entrypoint.sh ignored
+  DATA_DIR="$test_root/interrupted"
+  RESET_WORLD_BACKUP=true
+  RESET_WORLD_REMOVE_MODS=false
+  tar() {
+    printf 'partial archive\n' > "$2"
+    return 1
+  }
+  reset_world
+) > "$test_root/interrupted-output" 2>&1; then
+  echo 'world reset unexpectedly succeeded after an interrupted backup write' >&2
+  exit 1
+fi
+[[ "$(cat "$test_root/interrupted/world/level.dat")" == 'world data survives interrupted backup' ]]
+[[ -f "$test_root/interrupted/reset-world.flag" ]]
+[[ -z "$(find "$test_root/interrupted/backups" -type f -print -quit)" ]]
 echo 'world reset backup collision smoke passed'
