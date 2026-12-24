@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# shellcheck source=scripts/lib/readiness.sh
 source "$(dirname -- "${BASH_SOURCE[0]}")/readiness.sh"
 
 preflight() {

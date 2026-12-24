@@ -352,3 +352,10 @@ NeoForge, Create-modified servers and the remaining accepted types are not
 blanket-certified by a Fabric pass. Docker/kind and current-cluster outcomes
 must be recorded from actual execution before the project can satisfy its
 overall completion criteria.
+
+The first GitHub Actions run (`51687231512`) stopped in ShellCheck before the
+image build. It reported a missing source annotation in `preflight.sh` and two
+child-shell expansion annotations in the readiness lifecycle test. The source
+directive and the two explanatory ShellCheck directives are now added. No
+test assertions or lint rules were changed. The workflow must be rerun before
+CI/container QA is considered successful.

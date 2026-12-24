@@ -67,6 +67,7 @@ stop_fixture() {
 
 python3 test/fixtures/minecraft-status-server.py status 0 0 "$READINESS_TEST_DIR/competition.port" &
 fixture_pid=$!
+# shellcheck disable=SC2016 # The child shell reads the portfile path from $1.
 if ! timeout 10 bash -c 'until [[ -s "$1/competition.port" ]]; do sleep 0.05; done' _ "$READINESS_TEST_DIR"; then
   echo 'port competition fixture did not start' >&2
   exit 1
@@ -100,6 +101,7 @@ start_worker() {
   rm -f "$READINESS_TEST_DIR/child.pid" "$READINESS_TEST_DIR/port"
   python3 test/fixtures/minecraft-status-server.py status 0 "$fixture_delay" "$READINESS_TEST_DIR/port" &
   fixture_pid=$!
+  # shellcheck disable=SC2016 # The child shell reads the portfile path from $1.
   if ! timeout 10 bash -c 'until [[ -s "$1/port" ]]; do sleep 0.05; done' _ "$READINESS_TEST_DIR"; then
     echo 'status fixture did not bind a port' >&2
     return 1
