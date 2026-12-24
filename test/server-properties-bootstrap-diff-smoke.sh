@@ -88,11 +88,11 @@ touch "$DATA_DIR/server.jar"
 
 output="$(install_server_properties 2>&1)"
 printf '%s\n' "$output" | grep -F "server.properties not found, generating via bootstrap" >/dev/null
-printf '%s\n' "$output" | grep -F "server.properties bootstrap timeout: 15s" >/dev/null
+printf '%s\n' "$output" | grep -F "server.properties bootstrap timeout: 90s" >/dev/null
 printf '%s\n' "$output" | grep -F "server.properties successfully bootstrapped" >/dev/null
 printf '%s\n' "$output" | grep -F "server.properties ready, applying env diff" >/dev/null
 printf '%s\n' "$output" | grep -F "server.properties diff apply completed" >/dev/null
-grep -F "15s java -jar $DATA_DIR/server.jar --initSettings nogui" "$TIMEOUT_LOG" >/dev/null
+grep -F "90s java -jar $DATA_DIR/server.jar --initSettings nogui" "$TIMEOUT_LOG" >/dev/null
 test ! -e "$DATA_DIR/world"
 test ! -e "$DATA_DIR/custom-world"
 
@@ -195,7 +195,7 @@ mkdir -p "$DATA_DIR"
 touch "$DATA_DIR/fabric-server-launch.jar"
 output="$(bootstrap_server_properties 2>&1)"
 printf '%s\n' "$output" | grep -F "bootstrap method: --initSettings" >/dev/null
-grep -F "java -jar $DATA_DIR/fabric-server-launch.jar --initSettings nogui" "$TIMEOUT_LOG" >/dev/null
+grep -F "90s java -jar $DATA_DIR/fabric-server-launch.jar --initSettings nogui" "$TIMEOUT_LOG" >/dev/null
 test -s "$DATA_DIR/server.properties"
 test ! -e "$DATA_DIR/world"
 test ! -e "$DATA_DIR/custom-world"

@@ -324,6 +324,18 @@ Only the new QA MinIO Deployment is being updated; the existing `minio`
 namespace was inspected read-only and remains untouched. CI must rerun with
 the corrected image before either MinIO QA path is counted as passed.
 
+The same Fabric first boot then exposed a product timeout defect. On the
+restricted QA Pod, `java -jar fabric-server-launch.jar --initSettings nogui`
+exceeded the non-Forge default `SERVER_PROPERTIES_BOOTSTRAP_TIMEOUT=15s` and
+returned timeout status 124 before generating `server.properties`. The image
+already allowed this timeout to be configured, and Forge/NeoForge used 90s.
+The default for all server-property bootstrap methods is now 90s; an explicit
+environment override still wins. Updating the shared bootstrap smoke from
+15s to 90s failed before the code change and passed after it. The current
+disposable Pod was rolled out with the 90s override to continue the broader
+lifecycle checks; the rebuilt CI image must verify the new default without an
+override.
+
 ### Latest checks
 
 - `scripts/ci/run-test-manifest.sh`: 64/64 mandatory tests passed using a

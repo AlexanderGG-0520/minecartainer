@@ -393,14 +393,7 @@ bootstrap_server_properties() {
 
   log INFO "server.properties not found, bootstrapping via official server"
 
-  case "$type" in
-    forge|neoforge)
-      bootstrap_timeout="${SERVER_PROPERTIES_BOOTSTRAP_TIMEOUT:-90s}"
-      ;;
-    *)
-      bootstrap_timeout="${SERVER_PROPERTIES_BOOTSTRAP_TIMEOUT:-15s}"
-      ;;
-  esac
+  bootstrap_timeout="${SERVER_PROPERTIES_BOOTSTRAP_TIMEOUT:-90s}"
 
   if [[ ! "${bootstrap_timeout}" =~ ^[0-9]+([.][0-9]+)?[smhd]?$ ]]; then
     die "invalid SERVER_PROPERTIES_BOOTSTRAP_TIMEOUT: ${bootstrap_timeout}"
