@@ -192,6 +192,7 @@ Logical commits on `quality/comprehensive-audit`:
 - `83248db` — preserve existing world reset backups
 - `e8b0a13` — support Java 8 launcher arguments
 - `c80292d` — harden startup and shutdown lifecycle
+- `73a2a13` — gate readiness on Minecraft status ping
 
 ## Plan and handoff
 
