@@ -1,5 +1,73 @@
 # shellcheck shell=bash
 
+# Java 8 predates launcher @argument files. Parse the same token syntax without
+# executing the file as shell code. The caller owns JAVA_LAUNCH_ARGS.
+read_java8_arguments() {
+  local file="$1" ch state=between quote='' token='' committed='' byte_count=0 expected_bytes
+  local LC_ALL=C
+  JAVA_LAUNCH_ARGS=()
+  expected_bytes="$(wc -c < "$file")" || return 1
+
+  while IFS= read -r -N 1 ch; do
+    byte_count=$((byte_count + 1))
+    case "$state" in
+      comment)
+        [[ "$ch" == $'\n' || "$ch" == $'\r' ]] && state=between
+        continue ;;
+      escape)
+        case "$ch" in
+          $'\n'|$'\r') state=continuation ;;
+          n) token+=$'\n'; committed="$token"; state=quoted ;;
+          r) token+=$'\r'; committed="$token"; state=quoted ;;
+          t) token+=$'\t'; committed="$token"; state=quoted ;;
+          f) token+=$'\f'; committed="$token"; state=quoted ;;
+          *) token+="$ch"; committed="$token"; state=quoted ;;
+        esac
+        continue ;;
+      continuation)
+        case "$ch" in ' '|$'\t'|$'\f'|$'\n'|$'\r') continue ;; esac
+        state=quoted ;;
+    esac
+
+    if [[ "$state" == quoted ]]; then
+      case "$ch" in
+        "$quote") committed="$token"; state=token ;;
+        \\) committed="$token"; state=escape ;;
+        $'\n'|$'\r') JAVA_LAUNCH_ARGS+=("$token"); token=''; committed=''; state=between ;;
+        *) token+="$ch" ;;
+      esac
+    else
+      case "$ch" in
+        ' '|$'\t'|$'\f'|$'\n'|$'\r')
+          if [[ "$state" == token ]]; then JAVA_LAUNCH_ARGS+=("$token"); token=''; committed=''; fi
+          state=between ;;
+        '#') token="$committed"; state=comment ;;
+        "'"|'"') committed="$token"; quote="$ch"; state=quoted ;;
+        *) token+="$ch"; state=token ;;
+      esac
+    fi
+  done < "$file" || return 1
+
+  if (( byte_count != expected_bytes )); then
+    log ERROR "JVM argument file contains unsupported NUL bytes: $file"
+    return 1
+  fi
+  case "$state" in
+    token|quoted) JAVA_LAUNCH_ARGS+=("$token") ;;
+    escape|continuation) log ERROR "Incomplete escape in JVM argument file: $file"; return 1 ;;
+  esac
+}
+
+run_java_server() {
+  local -a JAVA_LAUNCH_ARGS=()
+  if [[ "${JAVA_MAJOR:-}" == 8 ]]; then
+    read_java8_arguments "${JVM_ARGS_FILE}" || return 1
+  else
+    JAVA_LAUNCH_ARGS=("@${JVM_ARGS_FILE}")
+  fi
+  run_server java "${JAVA_LAUNCH_ARGS[@]}" "$@"
+}
+
 run_server() {
   local ready_delay="${READY_DELAY:-5}"
 
@@ -8,9 +76,13 @@ run_server() {
   cleanup_rcon_lock_on_boot
 
   if command -v setsid >/dev/null 2>&1; then
+    # shellcheck disable=SC2034 # Read by signal_server_process in shutdown.sh.
+    SERVER_HAS_PROCESS_GROUP=true
     setsid "$@" &
   else
     log WARN "setsid not found; server signal propagation is limited to the launcher process"
+    # shellcheck disable=SC2034 # Read by signal_server_process in shutdown.sh.
+    SERVER_HAS_PROCESS_GROUP=false
     "$@" &
   fi
   SERVER_PID=$!
@@ -64,13 +136,13 @@ runtime() {
   case "${TYPE}" in
     fabric)
       log INFO "Launching Fabric server (single JVM)"
-      run_server java @"${JVM_ARGS_FILE}" \
+      run_java_server \
         -jar "${DATA_DIR}/fabric-server-launch.jar" nogui
       ;;
 
     quilt|paper|purpur|spigot|mohist|taiyitist|youer|vanilla)
       log INFO "Launching ${TYPE} server (single JVM)"
-      run_server java @"${JVM_ARGS_FILE}" \
+      run_java_server \
         -jar "${DATA_DIR}/server.jar" nogui
       ;;
 
@@ -88,7 +160,7 @@ runtime() {
       [[ -f "${DATA_DIR}/velocity.jar" ]] || die "velocity.jar not found at ${DATA_DIR}/velocity.jar"
       cd "${DATA_DIR}" || die "Failed to cd to DATA_DIR: ${DATA_DIR}"
       log INFO "Launching Velocity server"
-      run_server java @"${JVM_ARGS_FILE}" -jar "${DATA_DIR}/velocity.jar"
+      run_java_server -jar "${DATA_DIR}/velocity.jar"
       ;;
 
     *)

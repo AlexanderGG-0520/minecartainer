@@ -14,6 +14,9 @@ test/filesystem-safety-smoke.sh	bash	mandatory	60
 test/gpu-aws-cli-pin-smoke.py	python3	mandatory	60	
 test/install-phase-smoke.sh	bash	mandatory	60	
 test/jvm-args-smoke.sh	bash	mandatory	60	
+test/java-launch-args-smoke.sh	bash	mandatory	60	
+test/java-tool-options-logging-smoke.sh	bash	mandatory	60	
+test/java-launch-real-smoke.sh	bash	external	60	Requires local Java 8, 11, 17, 21 and 25 JDKs
 test/logging-smoke.sh	bash	mandatory	60	
 test/modpack-curseforge-remove-extra-smoke.sh	bash	mandatory	60	
 test/modpack-curseforge-runtime-inference-smoke.sh	bash	mandatory	60	
@@ -29,11 +32,14 @@ test/modpack-world-smoke.sh	bash	mandatory	60
 test/modrinth-api-smoke.sh	bash	mandatory	60	
 test/player-list-users-smoke.sh	bash	mandatory	60	
 test/plugin-s3-failure-smoke.sh	bash	mandatory	60	
+test/preflight-readiness-smoke.sh	bash	mandatory	60	
+test/readiness-lifecycle-smoke.sh	bash	mandatory	60	
 test/release-source-resolution-smoke.sh	bash	mandatory	60	
 test/release-workflow-smoke.py	python3	mandatory	60	
 test/resourcepacks-smoke.sh	bash	mandatory	60	
 test/runtime-custom-inputs-smoke.sh	bash	mandatory	60	
 test/runtime-env-smoke.sh	bash	mandatory	60	
+test/runtime-env-missing-version-smoke.sh	bash	mandatory	60	
 test/runtime-marker-corrupt-json-smoke.sh	bash	mandatory	60	
 test/runtime-marker-validation-smoke.sh	bash	mandatory	60	
 test/runtime-phase-smoke.sh	bash	mandatory	60	
@@ -48,9 +54,12 @@ test/server-properties-type-smoke.sh	bash	mandatory	60
 test/shutdown-grace-budget-smoke.sh	bash	mandatory	60	
 test/shutdown-numeric-validation-smoke.sh	bash	mandatory	60	
 test/shutdown-rcon-smoke.sh	bash	mandatory	120	
+test/shutdown-signal-once-smoke.sh	bash	mandatory	60	
+test/shutdown-java-real-smoke.sh	bash	external	60	Requires a local Java 17 JDK and setsid
 test/rcon-startup-commands-smoke.sh	bash	mandatory	60	
 test/velocity-config-ownership-smoke.sh	bash	mandatory	60	
 test/world-install-smoke.sh	bash	mandatory	60	
 test/world-reset-flag-smoke.sh	bash	mandatory	60	
+test/world-reset-backup-collision-smoke.sh	bash	mandatory	60	
 test/ci-test-inventory-smoke.py	python3	mandatory	60	
 test/ci-test-runner-smoke.sh	bash	mandatory	60	

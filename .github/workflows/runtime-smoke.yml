@@ -10,6 +10,36 @@ permissions:
   contents: read
 
 jobs:
+  java-launch-args:
+    name: Java ${{ matrix.java }} launcher arguments
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [8, 21]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build runtime image
+        run: docker build --target runtime-jre${{ matrix.java }} -t minecraft-server:java-args .
+      - name: Compare arguments with the native launcher
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          javac --release 8 -d "$work" test/fixtures/JavaArgsProbe.java
+          cp test/fixtures/java-launch.args "$work/jvm.args"
+          chmod -R a+rX "$work"
+          env -u JAVA_TOOL_OPTIONS -u _JAVA_OPTIONS -u JDK_JAVA_OPTIONS \
+            java @"$work/jvm.args" -cp "$work" JavaArgsProbe > "$work/expected"
+          docker run --rm --entrypoint bash -v "$work:/qa:ro" minecraft-server:java-args -c '
+            source /scripts/lib/runtime_launch.sh
+            JAVA_MAJOR="${1}"
+            JVM_ARGS_FILE=/qa/jvm.args
+            run_server() { "$@"; }
+            run_java_server -cp /qa JavaArgsProbe
+          ' _ '${{ matrix.java }}' > "$work/actual"
+          diff -u "$work/expected" "$work/actual"
+
   fabric-26-2-bootstrap-smoke:
     name: Fabric 26.2 bootstrap and restart
     runs-on: ubuntu-latest

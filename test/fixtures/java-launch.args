@@ -1,0 +1,12 @@
+# user-owned arguments
+-Dorder=first -Dorder=second
+-Dspace="hello world"
+-Dsingle='single quoted'
+-Descape="quote\" backslash\\ tab\t hash#"
+-Dliteral=back\slash
+-Dempty=""
+-Dinline=discarded# comment in token
+-Dquoted="discarded"# comment after quote
+-Dnext=next
+-Dcontinuation="one\
+     two"
