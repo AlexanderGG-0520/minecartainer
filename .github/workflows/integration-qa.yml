@@ -1,0 +1,88 @@
+name: Container and Kubernetes Integration QA
+
+on:
+  push:
+    branches: [main, "quality/**"]
+  pull_request: {}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  integration:
+    name: Docker, MinIO, and isolated kind QA
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install static QA tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck python3-yaml
+
+      - name: Syntax, ShellCheck, and mandatory smoke suite
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          scripts=(entrypoint.sh scripts/lib/*.sh scripts/ci/*.sh test/*.sh test/k8s/*.sh)
+          bash -n "${scripts[@]}"
+          shellcheck -x -s bash "${scripts[@]}"
+          python3 test/ci-test-inventory-smoke.py
+          python3 - <<'PY'
+          import pathlib
+          import yaml
+
+          files = [*pathlib.Path("test/k8s").glob("*.yaml"),
+                   *pathlib.Path(".github/workflows").glob("*.yml")]
+          for path in files:
+              list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+          print(f"Parsed {len(files)} QA and workflow YAML files")
+          PY
+          scripts/ci/run-test-manifest.sh
+
+      - name: Build and start the actual runtime image
+        run: |
+          set -euo pipefail
+          docker build --target runtime-jre21 -t minecartainer-qa:${GITHUB_SHA} .
+          docker run --rm --entrypoint bash minecartainer-qa:${GITHUB_SHA} -n /entrypoint.sh
+          docker image inspect minecartainer-qa:${GITHUB_SHA} >/dev/null
+
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: minecartainer-qa
+          wait: 120s
+
+      - name: Push an ephemeral image tag for authorized cluster QA
+        id: qa-image
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/alexandergg-0520/minecraft-server:quality-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "minecartainer-qa:${GITHUB_SHA}" "$IMAGE"
+          docker push "$IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "Temporary cluster QA image: `$IMAGE`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Load image into kind
+        run: kind load docker-image "minecartainer-qa:${GITHUB_SHA}" --name minecartainer-qa
+
+      - name: Run isolated Kubernetes, lifecycle, PVC, probes, and MinIO QA
+        env:
+          QA_IMAGE: minecartainer-qa:${{ github.sha }}
+          QA_NAMESPACE: minecartainer-kind-qa-${{ github.run_id }}
+          QA_ARTIFACTS_DIR: artifacts/kind-qa
+        run: test/k8s/cluster-qa.sh
+
+      - name: Upload QA logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minecartainer-kind-qa-${{ github.run_id }}
+          path: artifacts/kind-qa/
+          if-no-files-found: warn
+          retention-days: 14

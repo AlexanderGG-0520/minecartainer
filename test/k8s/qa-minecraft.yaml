@@ -1,0 +1,120 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minecartainer-qa-world
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+        storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minecartainer-qa
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: minecartainer-qa
+  template:
+    metadata:
+      labels:
+        app: minecartainer-qa
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 240
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: minecraft
+          image: IMAGE_PLACEHOLDER
+          env:
+            - name: EULA
+              value: "true"
+            - name: TYPE
+              value: fabric
+            - name: VERSION
+              value: "1.20.1"
+            - name: ENABLE_RCON
+              value: "false"
+            - name: RCON_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: minecartainer-qa-minio
+                  key: rcon-password
+            - name: SERVER_PORT
+              value: "25565"
+            - name: S3_ENDPOINT_URL
+              value: http://minecartainer-qa-minio:9000
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: minecartainer-qa-minio
+                  key: access-key
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minecartainer-qa-minio
+                  key: secret-key
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+            - name: AWS_CONFIG_FILE
+              value: /etc/minecartainer-qa-aws/config
+            - name: CONFIGS_S3_BUCKET
+              value: minecartainer-qa
+            - name: CONFIGS_S3_PREFIX
+              value: configs/
+          ports:
+            - name: minecraft
+              containerPort: 25565
+              protocol: TCP
+          startupProbe:
+            exec:
+              command: ["/usr/local/bin/minecraft-process-probe"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 720
+          readinessProbe:
+            exec:
+              command: ["bash", "-c", "test -f /data/.ready && /usr/local/bin/minecraft-status-probe"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["/usr/local/bin/minecraft-process-probe"]
+            periodSeconds: 30
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: 1
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: aws-config
+              mountPath: /etc/minecartainer-qa-aws
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: minecartainer-qa-world
+        - name: aws-config
+          configMap:
+            name: minecartainer-qa-aws-config

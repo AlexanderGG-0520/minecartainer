@@ -1,0 +1,72 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minecartainer-qa-seed
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: seed
+          image: IMAGE_PLACEHOLDER
+          command:
+            - bash
+            - -euo
+            - pipefail
+            - -c
+            - |
+              printf 's3-qa-marker\n' >/tmp/qa-marker.txt
+              aws --endpoint-url="$S3_ENDPOINT_URL" s3api create-bucket --bucket minecartainer-qa
+              aws --endpoint-url="$S3_ENDPOINT_URL" s3 cp /tmp/qa-marker.txt s3://minecartainer-qa/configs/qa-marker.txt
+          env:
+            - name: S3_ENDPOINT_URL
+              value: http://minecartainer-qa-minio:9000
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: minecartainer-qa-minio
+                  key: access-key
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: minecartainer-qa-minio
+                  key: secret-key
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+            - name: AWS_CONFIG_FILE
+              value: /etc/minecartainer-qa-aws/config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: aws-config
+              mountPath: /etc/minecartainer-qa-aws
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: aws-config
+          configMap:
+            name: minecartainer-qa-aws-config

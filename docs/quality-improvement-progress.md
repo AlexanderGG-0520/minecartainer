@@ -243,3 +243,112 @@ backup publisher continues to use a same-directory hard link because it gives
 atomic no-replace publication. It deliberately fails closed on filesystems
 without hard-link support; no safe portable fallback has been established for
 NFS/SMB/CSI combinations.
+
+## Current continuation — 2026-12-25
+
+### Readiness protocol and lifecycle audit
+
+The readiness review added real protocol failure cases for malformed JSON,
+wrong packet ID, truncated frame, TCP-only listener, response stall, closed
+port, IPv6 loopback, and a process that exits while another Minecraft status
+listener owns the configured port. The latter proves a successful status ping
+cannot mask the Java process failing to bind. Delayed status, timeout, endpoint
+precedence and invalid settings remain covered. Both focused readiness tests
+pass after these changes.
+
+Two readiness defects were confirmed and fixed:
+
+- **Medium — an incomplete status frame could publish readiness.** The reader
+  consumed the advertised JSON bytes but did not ensure the outer frame length
+  matched the packet ID, response-length varint and JSON payload. A listener
+  could advertise a longer frame, send valid JSON, and close. The client now
+  rejects inconsistent frame lengths; a truncated-frame regression covers it.
+- **Medium — a recycled PID could pass liveness.** The process marker held only
+  a PID, so a reused PID could make `kill -0` report a live server after the
+  original Java process exited. The marker now records Linux `/proc` start
+  time as well as PID, is written by same-directory atomic replacement, and
+  probes require both values to match. Tests cover valid, malformed and
+  mismatched-start-time markers. The container target is Linux.
+
+The existing design distinction remains: startup and liveness check the Java
+process, readiness checks `.ready` and a fresh Minecraft status response. A
+long mod load therefore does not trigger liveness restarts; a disabled status
+listener leaves an alive server NotReady. A status response does not prove a
+player login will succeed.
+
+### Storage review
+
+World reset still creates a temporary archive in the backup directory and
+publishes it through `ln`, which atomically refuses an existing destination on
+filesystems that support the operation. No copy fallback was added. Tests now
+also inject a partial archive write failure and assert the world and reset
+flag remain while the temporary archive is removed. Existing tests cover a
+name collision and link failure before world deletion. SIGKILL during archive
+creation can leave an orphan temporary archive; the world and older backup
+remain untouched. Automatic orphan cleanup is deferred because deleting files
+could race another reset unless ownership and concurrency are re-established.
+
+The Longhorn-backed disposable PVC test checks hard-link identity on the
+mounted CSI volume. That result applies only to this Longhorn configuration;
+NFS and SMB require tests against the concrete server/export, CSI driver,
+protocol and mount options. `docs/server-compatibility-matrix.md` records this
+boundary and explicitly keeps untested backends uncertified.
+
+### QA infrastructure
+
+Added `.github/workflows/integration-qa.yml` for ShellCheck, mandatory smoke
+tests, runtime-jre21 image build, kind, MinIO and lifecycle integration. The
+Kubernetes harness creates a fresh namespace with restricted Pod Security and
+resource quota; uses an internal MinIO Service and 1Gi PVC; checks S3 config
+sync, startup/readiness/liveness probes, Java crash recovery, SIGTERM save
+logs, rollout and Pod recreation, PVC world markers, RCON disabled/enabled,
+and Longhorn hard-link behavior; and deletes only that namespace in an EXIT
+cleanup. CI saves a 14-day artifact containing rendered manifests, events,
+pod state and server logs. Pushes on this branch publish a `quality-<sha>`
+GHCR tag for the explicitly authorized isolated cluster run. The separate
+manual cleanup workflow can delete that exact temporary tag afterward.
+
+The current cluster has production workloads in other namespaces. No existing
+namespace, Pod, PVC, Secret or world has been changed. Before the disposable
+namespace is created, check remaining node/storage capacity and confirm the
+namespace name does not already exist. The test script refuses to reuse an
+existing namespace. Local Docker remains unavailable; a CI run is required to
+build the image.
+
+### Latest checks
+
+- `scripts/ci/run-test-manifest.sh`: 64/64 mandatory tests passed using a
+  temporary `/tmp` tool environment for PyYAML and a Python ZIP fixture wrapper
+  because those optional host tools are absent. The wrapper was only used for
+  local fixture creation, not committed.
+- Focused readiness protocol, readiness lifecycle and world-reset backup tests
+  passed. Bash syntax passed for changed scripts. ShellCheck 0.12.0 passed on
+  all changed shell files; the repository-wide CI command is also configured.
+- The 2 Java external checks were not rerun in this shell because
+  `JAVA_TEST_ROOT` is not set. Earlier real runtime tests are recorded above.
+- YAML parse passed for the Kubernetes and workflow YAML files. Docker, kind,
+  MinIO, current-cluster Minecraft, Longhorn PVC lifecycle, and actual loader
+  matrix cells have not yet passed in this continuation.
+
+### Audit closure criteria and remaining matrix
+
+Phase 1 review is considered closed only after checking each implementation
+area against its owning smoke tests and the failure modes in the audit request:
+
+| Area | Evidence / completion gate | State |
+| --- | --- | --- |
+| Startup, Java argument files, signals, process identity | Java parser tests, lifecycle tests, readiness regression suite, full manifest | Reviewed; runtime/JVM matrix still pending |
+| World ownership, reset backup, world archive extraction | world install/reset, symlink archive and backup failure tests; actual disposable PVC checks | Source/test audit done; Longhorn result pending |
+| S3 clients, content sync, downloads and API handling | S3/plugin failures, Modrinth, CurseForge, atomic download and path-policy tests | Reviewed; real MinIO run pending |
+| Runtime resolvers and server installers | runtime marker, loader resolver, server artifact and release-source tests | Reviewed; real server combinations in matrix remain pending |
+| Container targets and GPU image | Dockerfile static checks, base-image/GPU pin checks | Static review done; daemon/GPU execution pending |
+| Kubernetes examples and probes | examples and QA manifests reviewed; probe harness added | Isolated runtime QA pending |
+| CI workflows and test inventory | current lint/runtime/release workflows and inventory reviewed; integration workflow added | CI run pending |
+| Documentation and interfaces | README, contributor guidance, examples and env names compared to source | Reviewed; this matrix and storage boundary added |
+
+Detailed compatibility outcomes are tracked in
+`docs/server-compatibility-matrix.md`. Vanilla, Paper, Fabric, Forge,
+NeoForge, Create-modified servers and the remaining accepted types are not
+blanket-certified by a Fabric pass. Docker/kind and current-cluster outcomes
+must be recorded from actual execution before the project can satisfy its
+overall completion criteria.

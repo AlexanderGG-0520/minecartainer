@@ -1,0 +1,32 @@
+name: Remove Temporary QA Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Exact quality-* tag created by integration-qa.yml
+        required: true
+        type: string
+
+permissions:
+  packages: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate and remove the exact QA package version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          [[ "$QA_TAG" =~ ^quality-[0-9a-f]{40}$ ]]
+          version_ids="$(gh api --paginate \
+            /users/AlexanderGG-0520/packages/container/minecraft-server/versions?per_page=100 \
+            --jq ".[] | select(.metadata.container.tags | index(\"${QA_TAG}\")) | .id")"
+          [[ -n "$version_ids" ]] || { echo "No package version found for $QA_TAG"; exit 0; }
+          while IFS= read -r version_id; do
+            [[ "$version_id" =~ ^[0-9]+$ ]]
+            gh api --method DELETE "/users/AlexanderGG-0520/packages/container/minecraft-server/versions/${version_id}"
+          done <<< "$version_ids"
