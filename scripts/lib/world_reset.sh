@@ -120,7 +120,10 @@ create_world_reset_backup() {
     return 1
   fi
 
-  if ! safe_mv_f "${backup_tmp}" "${backup_archive}"; then
+  # Publish without replacing a previous backup, even if another reset chose
+  # the same timestamp. Both names are in the same directory/filesystem.
+  if ! refuse_unsafe_filesystem_path "${backup_archive}" "publish backup to" ||
+    ! ln -T -- "${backup_tmp}" "${backup_archive}"; then
     cleanup_world_reset_backup_tmp "${backup_tmp}"
     return 1
   fi

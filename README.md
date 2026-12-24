@@ -235,6 +235,10 @@ For the default shutdown timings, use `terminationGracePeriodSeconds: 240` or hi
 
 Managed and bring-your-own workflows support Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, Velocity, and existing Spigot artifacts.
 
+The runtime also recognizes `quilt`, `mohist`, `taiyitist`, and `youer`.
+Their compatibility depends on the selected server and Minecraft version, and
+Minecartainer does not apply its `server.properties` overrides to these types.
+
 Prefer explicit `TYPE` and `VERSION`. `TYPE=auto` is mainly for existing state that Minecartainer can identify safely; supported modpack flows can also opt into metadata-based inference.
 
 See [server installation and reinstall policy](docs/server-install-reinstall-policy.md) for artifact rules and safeguards.
@@ -252,6 +256,20 @@ Published runtime targets are:
 
 Select the Java version required by the server software and mods. GPU support is workload- and host-runtime-specific.
 
+For direct-JAR servers, JVM options come from `JVM_ARGS_FILE` (default
+`/data/jvm.args`). Java 8 reads this file using launcher-style argument syntax:
+whitespace separates arguments, quotes preserve spaces, and `#` starts a
+comment outside quotes. Backslash escapes inside quotes and quoted line
+continuations are supported. The file is not executed as shell code. Java 11
+and later continue to use the Java launcher's native argument-file handling.
+Forge and NeoForge launch through their installed `run.sh` and retain their
+own JVM argument handling. An existing `jvm.args` is preserved unless a
+managed `JVM_*` setting is explicitly exported, as in the existing install
+behavior.
+
+Do not place secrets in `JAVA_TOOL_OPTIONS`: Java itself may print its contents
+to stderr when starting, even though Minecartainer does not log the value.
+
 ## Safety model
 
 Minecartainer treats persistent state as more valuable than startup convenience.
@@ -268,6 +286,9 @@ The main rules are:
 - Graceful shutdown uses Minecraft-aware RCON commands when enabled.
 
 These checks reduce risk; they do not replace backups. A PVC, Docker volume, or S3 sync source is not automatically a backup strategy.
+World-reset backups are published without overwriting an existing backup name.
+The backup filesystem must support hard links; a collision or publication
+failure stops the reset before the world is deleted.
 
 ## CI and smoke coverage
 
@@ -459,7 +480,8 @@ terminationGracePeriodSeconds: 240
 ```
 
 The `.ready` file is created only after the runtime survives `READY_DELAY` and is removed during
-shutdown. Keep world data on a single-writer PVC and prefer `strategy.type: Recreate` for
+shutdown. This delay-based marker does not confirm that Minecraft has finished
+loading or is accepting connections. Keep world data on a single-writer PVC and prefer `strategy.type: Recreate` for
 Deployments that mount the same world volume.
 
 ## Startup RCON commands

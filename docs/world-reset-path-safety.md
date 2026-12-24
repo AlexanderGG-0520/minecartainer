@@ -43,12 +43,15 @@ Current reset behavior relevant to destructive paths:
 - When `RESET_WORLD_BACKUP` is unset or `true`, reset creates
   `BACKUP_DIR="${DATA_DIR}/backups"` and writes
   `world-${TS}.tar.gz`, where `TS="$(date -u +'%Y%m%d-%H%M%S')"`.
-- Backup is first written to a `mktemp` archive in `BACKUP_DIR`, then moved to
-  `world-${TS}.tar.gz` only after `tar` succeeds.
+- Backup is first written to a `mktemp` archive in `BACKUP_DIR`, then published
+  without replacing an existing `world-${TS}.tar.gz` after `tar` succeeds.
+  Publication uses a hard link within the backup directory. If the name is
+  already present or the filesystem does not support hard links, reset fails
+  before deleting the world.
 - Backup failure calls `die "World backup failed; refusing to delete world"`
   before world deletion.
-- Reset deletes the world with `rm -rf "${WORLD_DIR}"`, then recreates it with
-  `mkdir -p "${WORLD_DIR}"`.
+- Reset deletes the world with `rm -rf "${WORLD_DIR}"`; later installation or
+  server startup may create the world again.
 - If `RESET_WORLD_REMOVE_MODS=true`, reset deletes `MODS_DIR` with
   `rm -rf "${MODS_DIR}"`, then recreates it with `mkdir -p "${MODS_DIR}"`.
 - On successful reset, `reset_world` removes `FLAG_FILE` with the shared reset
@@ -64,8 +67,8 @@ Current failure and cleanup behavior:
 - Fresh reset flags are removed once. `reset_world` removes the flag after a
   successful reset; `handle_reset_world_flag` only removes it after
   `reset_world` returns successfully if the flag still exists.
-- There is no dedicated cleanup for partially recreated world or mods
-  directories after a failure during `mkdir -p`.
+- There is no dedicated cleanup for a partially recreated mods directory after
+  a failure during `mkdir -p`.
 
 Current destructive operations:
 
@@ -75,8 +78,8 @@ Current destructive operations:
 - `rm -rf "${WORLD_DIR}"`
 - `rm -rf "${MODS_DIR}"` when `RESET_WORLD_REMOVE_MODS=true`
 - `tar -czf "${BACKUP_DIR}/.world-${TS}.tar.gz.tmp.XXXXXX" -C "${DATA_DIR}" world`
-- `mv -f` of the completed temporary backup archive to
-  `${BACKUP_DIR}/world-${TS}.tar.gz`
+- `ln -T` publishes the completed temporary archive at
+  `${BACKUP_DIR}/world-${TS}.tar.gz` without replacing an existing name.
 
 ## Implemented Safety Policy
 
