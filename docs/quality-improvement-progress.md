@@ -350,6 +350,17 @@ saved pod/event/log artifacts under `/tmp/minecartainer-cluster-qa` and deleted
 only `minecartainer-quality-qa`; a follow-up CI run and an authorized-cluster
 rerun are still required.
 
+The corrected harness reached the same shutdown stage in kind. Initial Fabric
+startup, MinIO, S3 config sync, PVC reset-failure checks and Java kill/restart
+checks passed. After a rollout, the replacement server repeatedly exhausted its
+512M heap while preparing the existing world; the Pod had three container
+restarts and never became Ready. This is a confirmed QA run failure, not a
+successful CI result. The test Deployment now sets `JVM_XMS=512M` and
+`JVM_XMX=1G` under its existing 2Gi limit to leave room for native memory and
+world loading. This only changes the disposable QA resource. Run `51693777828`
+is the required rerun; the observed 1G local-cluster pod became Ready, but that
+does not substitute for the CI result.
+
 ### Latest checks
 
 - `scripts/ci/run-test-manifest.sh`: 64/64 mandatory tests passed using a
@@ -362,8 +373,10 @@ rerun are still required.
 - The 2 Java external checks were not rerun in this shell because
   `JAVA_TEST_ROOT` is not set. Earlier real runtime tests are recorded above.
 - YAML parse passed for the Kubernetes and workflow YAML files. Docker, kind,
-  MinIO, current-cluster Minecraft, Longhorn PVC lifecycle, and actual loader
-  matrix cells have not yet passed in this continuation.
+  MinIO and the first current-cluster startup/S3/Longhorn checks were exercised.
+  The full kind run failed during post-rollout Fabric world loading at 512M;
+  the 1G QA-only heap rerun is pending. Full current-cluster lifecycle and
+  actual loader matrix cells have not passed in this continuation.
 
 ### Audit closure criteria and remaining matrix
 
