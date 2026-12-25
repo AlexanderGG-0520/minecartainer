@@ -336,6 +336,20 @@ disposable Pod was rolled out with the 90s override to continue the broader
 lifecycle checks; the rebuilt CI image must verify the new default without an
 override.
 
+The authorized Longhorn cluster run then exercised Fabric 1.20.1 with Java 21:
+initial installation and status ping, MinIO configuration sync, RCON-disabled
+startup, same-volume hard-link behavior, backup failure injection, Java SIGKILL
+recovery, and PVC marker retention all progressed. The run stopped at the
+shutdown log assertion: this Fabric version did not emit the harness's newer
+`All dimensions are saved` wording. The launcher did record successful server
+process exit after SIGTERM, and a replacement Pod reported Ready with the PVC
+still bound. The harness now checks that concrete launcher exit evidence and
+then verifies the world marker after the replacement Pod starts. This first
+run is recorded as incomplete, not as a successful full QA. Its EXIT handler
+saved pod/event/log artifacts under `/tmp/minecartainer-cluster-qa` and deleted
+only `minecartainer-quality-qa`; a follow-up CI run and an authorized-cluster
+rerun are still required.
+
 ### Latest checks
 
 - `scripts/ci/run-test-manifest.sh`: 64/64 mandatory tests passed using a

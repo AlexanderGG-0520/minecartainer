@@ -139,7 +139,10 @@ log_follow_pid=$!
 "$kubectl_bin" rollout status deployment/minecartainer-qa -n "$namespace" --timeout=30m
 wait "$log_follow_pid" || true
 log_follow_pid=''
-grep -q 'All dimensions are saved' "$artifacts/termination-server.log"
+# Fabric 1.20.1 does not emit the newer vanilla "All dimensions are saved"
+# line. The launcher logs successful child exit after TERM; PVC persistence is
+# checked below after the replacement Pod mounts the volume.
+grep -q '\[shutdown\] server process exited' "$artifacts/termination-server.log"
 new_pod="$("$kubectl_bin" get pod -n "$namespace" -l app=minecartainer-qa -o jsonpath='{.items[0].metadata.name}')"
 # shellcheck disable=SC2016 # The command is evaluated inside the Pod.
 "$kubectl_bin" exec -n "$namespace" "$new_pod" -- bash -euo pipefail -c \
