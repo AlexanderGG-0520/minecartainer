@@ -393,6 +393,12 @@ does not substitute for the CI result.
   rollout, Pod deletion/recreation, world-marker persistence and RCON-enabled
   command execution passed. The namespace and its generated PV were confirmed
   absent after cleanup.
+- The temporary GHCR image tag `quality-e9ebd2761aadf26ed08e1eecb404fb8af7981ff7`
+  remains. The manual cleanup workflow is not dispatchable until it exists on
+  the repository default branch, and the current GitHub token lacks the
+  `read:packages` scope needed to identify/delete that exact package version.
+  No package version was deleted; this needs an appropriately scoped token or
+  a default-branch cleanup workflow in a later authorized change.
 - Neither real-server shutdown run produced a Minecraft log line explicitly
   confirming that all chunks were saved. The container logged successful server
   process exit and the world marker remained after restart. This proves the
