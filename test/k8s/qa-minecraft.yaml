@@ -43,6 +43,12 @@ spec:
               value: fabric
             - name: VERSION
               value: "1.20.1"
+            # Leave native-memory headroom inside the 2Gi container limit while
+            # loading the Fabric world after crash and rollout tests.
+            - name: JVM_XMS
+              value: 512M
+            - name: JVM_XMX
+              value: 1G
             - name: ENABLE_RCON
               value: "false"
             - name: RCON_PASSWORD
