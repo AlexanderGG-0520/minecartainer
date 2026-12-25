@@ -49,11 +49,13 @@ design notes can describe earlier behavior: implementation is authoritative.
 Phase 0 is an overview, not the detailed audit or proof that all combinations
 work. The baseline rerun is complete.
 
-## Phase 1 — detailed audit in progress
+## Phase 1 — source audit complete; compatibility execution in progress
 
-Priority review continues across world recovery, archive boundaries, lifecycle,
-S3 and HTTP failure handling, managed-file ownership, and runtime compatibility.
-The repository-wide audit and real container/Kubernetes QA remain incomplete.
+The repository-wide source/configuration/CI/documentation audit is complete
+against the review gates below. Confirmed findings are classified and tracked
+in this document; fixes have regression coverage. Phase 1 is not closed for
+release readiness because the actual loader/JVM compatibility matrix, alternate
+storage backends and GPU execution still need evidence.
 
 ## Confirmed findings (audit incomplete)
 
@@ -289,10 +291,13 @@ remain untouched. Automatic orphan cleanup is deferred because deleting files
 could race another reset unless ownership and concurrency are re-established.
 
 The Longhorn-backed disposable PVC test checks hard-link identity on the
-mounted CSI volume. That result applies only to this Longhorn configuration;
-NFS and SMB require tests against the concrete server/export, CSI driver,
-protocol and mount options. `docs/server-compatibility-matrix.md` records this
-boundary and explicitly keeps untested backends uncertified.
+mounted CSI volume, backup failure retention, forced Java restart, Pod deletion
+and rollout world-marker persistence. CI kind uses its disposable local-path
+PVC and independently runs the same lifecycle checks. Those results apply only
+to the tested Longhorn and kind filesystems; NFS and SMB require tests against
+the concrete server/export, CSI driver, protocol and mount options.
+`docs/server-compatibility-matrix.md` records this boundary and keeps untested
+backends uncertified.
 
 ### QA infrastructure
 
@@ -300,8 +305,8 @@ Added `.github/workflows/integration-qa.yml` for ShellCheck, mandatory smoke
 tests, runtime-jre21 image build, kind, MinIO and lifecycle integration. The
 Kubernetes harness creates a fresh namespace with restricted Pod Security and
 resource quota; uses an internal MinIO Service and 1Gi PVC; checks S3 config
-sync, startup/readiness/liveness probes, Java crash recovery, SIGTERM save
-logs, rollout and Pod recreation, PVC world markers, RCON disabled/enabled,
+sync, startup/readiness/liveness probes, Java crash recovery, SIGTERM process
+exit, rollout and Pod recreation, PVC world markers, RCON disabled/enabled,
 and Longhorn hard-link behavior; and deletes only that namespace in an EXIT
 cleanup. CI saves a 14-day artifact containing rendered manifests, events,
 pod state and server logs. Pushes on this branch publish a `quality-<sha>`
@@ -372,11 +377,30 @@ does not substitute for the CI result.
   all changed shell files; the repository-wide CI command is also configured.
 - The 2 Java external checks were not rerun in this shell because
   `JAVA_TEST_ROOT` is not set. Earlier real runtime tests are recorded above.
-- YAML parse passed for the Kubernetes and workflow YAML files. Docker, kind,
-  MinIO and the first current-cluster startup/S3/Longhorn checks were exercised.
-  The full kind run failed during post-rollout Fabric world loading at 512M;
-  the 1G QA-only heap rerun is pending. Full current-cluster lifecycle and
-  actual loader matrix cells have not passed in this continuation.
+- CI `51693777828` passed all 64 mandatory tests, ShellCheck, Docker build and
+  actual image startup, kind, MinIO, probes, PVC storage, Java SIGKILL recovery,
+  SIGTERM process exit, rollout, Pod deletion/recreation, world marker
+  persistence, and RCON disabled/enabled. Its artifact is saved locally under
+  `/tmp/minecartainer-ci-51693777828` and on GitHub for 14 days.
+- CI `51691071703` failed after rollout because Fabric 1.20.1 exhausted its
+  512M heap during world preparation. The QA-only Deployment now uses 1G max
+  heap within its 2Gi limit. CI `51693777828` passed the same restart matrix.
+- The second authorized cluster run passed in
+  `minecartainer-quality-qa`, using a Longhorn 1Gi PVC and the CI image.
+  Artifacts are saved under `/tmp/minecartainer-cluster-qa-2`. Initial install,
+  first SLP readiness, S3 config sync, hard-link identity, backup failure
+  injection, Java SIGKILL recovery, RCON-disabled operation, SIGTERM shutdown,
+  rollout, Pod deletion/recreation, world-marker persistence and RCON-enabled
+  command execution passed. The namespace and its generated PV were confirmed
+  absent after cleanup.
+- Neither real-server shutdown run produced a Minecraft log line explicitly
+  confirming that all chunks were saved. The container logged successful server
+  process exit and the world marker remained after restart. This proves the
+  tested lifecycle and persistence checks, not a complete save guarantee.
+- Java 8 launcher parser regression tests passed, but a full Java 8 Minecraft
+  server boot was not run. The actual container compatibility matrix beyond
+  Fabric 1.20.1 on Java 21 remains pending; no Create modpack, automatic update,
+  NFS, SMB, alternate CSI or GPU runtime was tested.
 
 ### Audit closure criteria and remaining matrix
 
@@ -386,20 +410,20 @@ area against its owning smoke tests and the failure modes in the audit request:
 | Area | Evidence / completion gate | State |
 | --- | --- | --- |
 | Startup, Java argument files, signals, process identity | Java parser tests, lifecycle tests, readiness regression suite, full manifest | Reviewed; runtime/JVM matrix still pending |
-| World ownership, reset backup, world archive extraction | world install/reset, symlink archive and backup failure tests; actual disposable PVC checks | Source/test audit done; Longhorn result pending |
-| S3 clients, content sync, downloads and API handling | S3/plugin failures, Modrinth, CurseForge, atomic download and path-policy tests | Reviewed; real MinIO run pending |
+| World ownership, reset backup, world archive extraction | world install/reset, symlink archive and backup failure tests; actual disposable PVC checks | Source/test audit and Longhorn/kind QA passed; other filesystems pending |
+| S3 clients, content sync, downloads and API handling | S3/plugin failures, Modrinth, CurseForge, atomic download and path-policy tests | Source/test audit and MinIO CI/cluster QA passed |
 | Runtime resolvers and server installers | runtime marker, loader resolver, server artifact and release-source tests | Reviewed; real server combinations in matrix remain pending |
 | Container targets and GPU image | Dockerfile static checks, base-image/GPU pin checks | Static review done; daemon/GPU execution pending |
-| Kubernetes examples and probes | examples and QA manifests reviewed; probe harness added | Isolated runtime QA pending |
-| CI workflows and test inventory | current lint/runtime/release workflows and inventory reviewed; integration workflow added | CI run pending |
+| Kubernetes examples and probes | examples and QA manifests reviewed; probe harness added | Isolated kind and authorized cluster QA passed |
+| CI workflows and test inventory | current lint/runtime/release workflows and inventory reviewed; integration workflow added | CI `51693777828` passed; 512M run failure is recorded |
 | Documentation and interfaces | README, contributor guidance, examples and env names compared to source | Reviewed; this matrix and storage boundary added |
 
 Detailed compatibility outcomes are tracked in
-`docs/server-compatibility-matrix.md`. Vanilla, Paper, Fabric, Forge,
-NeoForge, Create-modified servers and the remaining accepted types are not
-blanket-certified by a Fabric pass. Docker/kind and current-cluster outcomes
-must be recorded from actual execution before the project can satisfy its
-overall completion criteria.
+`docs/server-compatibility-matrix.md`. Vanilla, Paper, Forge, NeoForge,
+Create-modified servers and the remaining accepted types are not blanket-
+certified by the successful Fabric 1.20.1 / Java 21 runs. The overall project
+remains incomplete until the supported matrix, auto-update, alternate storage
+and other explicitly pending QA gates receive evidence.
 
 The first GitHub Actions run (`51687231512`) stopped in ShellCheck before the
 image build. It reported a missing source annotation in `preflight.sh` and two

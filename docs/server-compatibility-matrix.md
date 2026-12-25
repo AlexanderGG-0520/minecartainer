@@ -21,7 +21,7 @@ combinations must be recorded as such rather than omitted.
 | Vanilla | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
 | Paper | 1.20.1 | 17, 21 | Pending | Pending | Pending | Pending | Pending |
 | Paper | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
-| Fabric | 1.20.1 | 17, 21 | Host Java 17 passed; container pending | Host SLP passed; CI/cluster pending | Host restart and `level.dat` presence passed; complete save evidence pending | Host restart passed | Pending |
+| Fabric | 1.20.1 | 17, 21 | Java 17 host passed; Java 21 Docker/kind/Longhorn passed | Java 17 host and Java 21 CI + cluster SLP passed | SIGTERM exit plus world marker across restart/Pod replacement passed; explicit Minecraft save-complete log not observed | Host and Java 21 CI + cluster passed | Pending |
 | Fabric | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
 | Forge | 1.20.1 + Create | 17, 21 | Pending | Pending | Pending | Pending | Pending |
 | NeoForge | 1.20.1 + Create | 17, 21 | Pending; upstream artifact availability must be checked at execution | Pending | Pending | Pending | Pending |
@@ -43,14 +43,17 @@ proxy configuration rather than a Minecraft world.
 
 ## Current execution boundary
 
-`test/k8s/cluster-qa.sh` exercises an actual Fabric 1.20.1 container with a
-Longhorn-backed PVC, MinIO config sync, startup/readiness/liveness probes,
-Java crash recovery, Pod deletion, rollout shutdown and restart persistence.
-It begins with RCON disabled and separately rolls out RCON enabled. The local
-host Fabric run is documented in `quality-improvement-progress.md`. CI kind QA
-and a cluster run must pass before their corresponding cells can be changed
-from pending. No cell proves player login; Server List Ping proves that the
-status protocol responds.
+`test/k8s/cluster-qa.sh` passed against an actual Fabric 1.20.1 container with
+a Longhorn-backed PVC and was also passed in CI kind. The runs exercised MinIO
+config sync, startup/readiness/liveness probes, Java crash recovery, Pod
+deletion, rollout shutdown and restart persistence. They begin with RCON
+disabled and separately roll out RCON enabled. The Longhorn run used a 1G JVM
+heap under a 2Gi container limit after a 512M restart run failed with OOM
+during world preparation. The local host Fabric run is documented in
+`quality-improvement-progress.md`. No cell proves player login; Server List
+Ping proves that the status protocol responds. Minecraft emitted no explicit
+save-completion log in the tested SIGTERM run, so process exit and surviving
+world markers are recorded separately from a complete save guarantee.
 
 ## Persistent storage and reset-backup boundary
 
@@ -65,7 +68,7 @@ overwrite a prior backup.
 | Storage | What can be claimed now | Required QA |
 | --- | --- | --- |
 | Local ext4/XFS | Existing host smoke verifies atomic no-replace behavior and injected link/archive failures | Real capacity exhaustion and permission denial on an isolated disposable filesystem |
-| Longhorn CSI | Pending current cluster QA; its PVC is the first real CSI target | Verify hard-link identity, world save, Pod recreation, and reset collision on the mounted PVC |
+| Longhorn CSI | Hard-link identity, injected reset failure, Java crash recovery, rollout, Pod recreation, and world marker persistence passed on disposable 1Gi PVC | Broader capacity exhaustion and permission denial still require isolated Longhorn tests |
 | NFS | Not blanket-certified; server export, protocol version, and mount implementation determine behavior | Run link/no-replace and interruption checks against each supported NFS server/export configuration |
 | SMB/CIFS | Not blanket-certified; server, dialect, mount options, and client mapping may alter link semantics | Run the same checks against the target SMB server and CSI driver |
 | Other CSI filesystems | CSI is a delivery interface, not a single filesystem behavior | Test each driver's actual mounted filesystem; failure remains fail-closed |
