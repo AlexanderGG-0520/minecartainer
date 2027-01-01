@@ -140,3 +140,9 @@ The corrected Vanilla Java 8 Docker cell passed CI 53091794640 at 5a78e1f.
 The actual RCON response showed mcqa: 731 before stop and after restart, with
 successful process exit both times. This supersedes the earlier bootstrap
 timeout for that exact configuration.
+
+Paper 1.20.1 build 196 / Java 17 passed the corrected Docker lifecycle cell
+on CI 53091794640 (job 164404753417, 5a78e1f), including the required
+scoreboard and post-save persistence assertions. The modern Vanilla upgrade
+cell also passed on that revision. Create and newer kind/MinIO results are
+not yet confirmed.

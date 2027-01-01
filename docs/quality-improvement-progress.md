@@ -525,3 +525,10 @@ boundary, not full transactional rollback of a forced reinstall.
 The corrected Java 8 / Vanilla 1.12.2 Docker cell passed CI 53091794640
 (5a78e1f), including the score 731 before and after container recreation,
 successful process exits and the level.dat persistence check after save.
+
+The Paper 1.20.1 build 196 / Java 17 rerun also passed CI 53091794640
+(job 164404753417, 5a78e1f), including the harness's real scoreboard
+mutation, graceful stop, level.dat after save and recreation checks.
+The same run's modern Vanilla upgrade cell passed. Create and the latest
+kind/MinIO integration remain pending at this observation; no actual
+user-cluster access, player login, or NFS/SMB/GPU validation is claimed.
