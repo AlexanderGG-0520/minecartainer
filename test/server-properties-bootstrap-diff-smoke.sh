@@ -37,13 +37,22 @@ if [[ "$*" == *"--initSettings"* ]]; then
       printf '%s\n' 'initSettings is not a recognized option' >&2
       exit 2
       ;;
+    legacy-ignored)
+      mkdir -p world
+      printf "%s\n" "server-port=25565" > server.properties
+      exit 124
+      ;;
     unexpected)
       printf '%s\n' 'Bootstrap exploded unexpectedly' >&2
       exit 7
       ;;
   esac
 else
-  mkdir -p world
+  if [[ "${JAVA_MODE:-}" == legacy-ignored ]]; then
+    grep -Fx "eula=false" eula.txt >/dev/null
+  else
+    mkdir -p world
+  fi
 fi
 
 cat > server.properties <<'PROPS'
@@ -226,3 +235,23 @@ test "$status" -ne 0
 printf '%s\n' "$output" | grep -F -- "--initSettings bootstrap failed" >/dev/null
 test ! -e "$DATA_DIR/server.properties"
 test ! -e "$DATA_DIR/world"
+
+# Vanilla before 1.14 silently ignores --initSettings and can start a real
+# server in DATA_DIR. The isolated generation path must refuse EULA locally.
+DATA_DIR="$tmp/legacy-vanilla"
+TYPE=vanilla
+VERSION=1.12.2
+JAVA_MODE=legacy-ignored
+export DATA_DIR TYPE VERSION JAVA_MODE
+mkdir -p "$DATA_DIR"
+touch "$DATA_DIR/server.jar"
+printf 'eula=true\n' > "$DATA_DIR/eula.txt"
+: > "$JAVA_LOG"
+bootstrap_server_properties
+test -s "$DATA_DIR/server.properties"
+grep -Fx 'eula=true' "$DATA_DIR/eula.txt"
+test ! -e "$DATA_DIR/world"
+if grep -F -- '--initSettings' "$JAVA_LOG"; then
+  echo 'Pre-1.14 Vanilla must not receive --initSettings' >&2
+  exit 1
+fi

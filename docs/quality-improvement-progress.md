@@ -480,3 +480,31 @@ test environment. The repeated full mandatory suite passed 64/64, with no
 timeouts. ShellCheck 0.10.0 passed for the changed shell scripts. The actual
 NeoForge Maven metadata was also queried: 1.21.1, 1.21.8, 26.1, and 26.1.2
 resolved within their own branches.
+
+
+### Phase 2 finding: legacy Vanilla bootstrap (High)
+
+CI 53090930680 demonstrated that Vanilla 1.12.2/Java 8 ignored
+--initSettings and timed out after 180 seconds. The argument was introduced
+in Minecraft 1.14 (official Village & Pillage release notes:
+https://www.minecraft.net/es-es/article/village---pillage-out-java-).
+For pre-1.14 Vanilla releases the corrected bootstrap uses a scratch working
+directory with eula=false and the absolute server jar; no real world or
+operator files are linked and the real EULA remains unchanged. A failing-first
+regression now exercises silent argument ignoring and checks that no world is
+created. Actual Zulu 8 1.12.2 host startup, SLP, scoreboard mutation, graceful
+TERM fallback and restart with preserved score passed. First download failed
+due to an HTTP/2 transport error; rerunning against the same disposable data
+succeeded. A separate Java 21 Vanilla 1.21.1 host test passed the same TERM
+fallback checks. In both host tests the test client used RCON for the mutation,
+but Minecartainer had no RCON client and used its signal fallback on shutdown.
+
+Paper CI reached initial SLP and RCON readiness but did not yet have a
+world/level.dat. The harness checks the file after stopping and on subsequent
+starts, without weakening the game-state persistence assertion.
+
+CI 53090930680 on 60c67c4 passed Vanilla 1.20.1/Java 17. CI 53091257501 on
+14d81d2 passed the extended Vanilla 1.20.1-to-1.20.2 forward migration:
+default refusal, explicitly forced upgrade, scoreboard value 731 before
+and after upgrade, and a second restart with no FORCE_REINSTALL. CI results
+for the other configurations must be kept distinct from these verified cells.

@@ -435,6 +435,14 @@ bootstrap_server_properties_init_settings() {
   local bootstrap_timeout="$1"
   local server_jar="$2"
   local output status=0
+  # Vanilla only introduced --initSettings in 1.14. Earlier jars can silently
+  # ignore it and start generating a live world before settings are applied.
+  if [[ "$(server_properties_type)" == vanilla && "${VERSION:-}" =~ ^1\.([0-9]+)(\.[0-9]+)?$ ]] \
+    && (( 10#${BASH_REMATCH[1]} < 14 )); then
+    log INFO "Pre-1.14 Vanilla: isolated settings generation with EULA refused"
+    bootstrap_server_properties_legacy "$bootstrap_timeout" --refuse-eula java -jar "$server_jar" nogui
+    return $?
+  fi
 
   output="$(mktemp "${TMPDIR:-/tmp}/minecraft-init-settings.XXXXXX")" \
     || die "Failed to create bootstrap output file"
@@ -463,26 +471,39 @@ bootstrap_server_properties_init_settings() {
 bootstrap_server_properties_legacy() {
   local bootstrap_timeout="$1"
   shift
-  local bootstrap_dir bootstrap_props install_props status=0
+  local bootstrap_dir bootstrap_props install_props status=0 refuse_eula=false
+  if [[ "${1:-}" == --refuse-eula ]]; then
+    refuse_eula=true
+    shift
+  fi
 
   bootstrap_dir="$(mktemp -d "${TMPDIR:-/tmp}/minecraft-properties-bootstrap.XXXXXX")" \
     || die "Failed to create isolated bootstrap directory"
   bootstrap_props="${bootstrap_dir}/server.properties"
 
-  # Forge-family run scripts use paths relative to their working directory.
-  # Link only top-level files and runtime libraries; generated directories stay isolated.
-  find "${DATA_DIR}" -mindepth 1 -maxdepth 1 \
-    ! -name server.properties ! -name eula.txt ! -name world \
-    \( -type f -o \( -type d \( -name libraries -o -name versions \) \) \) \
-    -exec ln -s -t "$bootstrap_dir" {} + || {
+  if [[ "$refuse_eula" == true ]]; then
+    # The Vanilla jar is invoked by its absolute path; no user files need
+    # linking. An isolated false EULA stops it before network/world startup.
+    printf 'eula=false\n' > "$bootstrap_dir/eula.txt" || {
       rm -rf "$bootstrap_dir"
-      die "Failed to prepare isolated server.properties bootstrap directory"
+      return 1
     }
-  if [[ -f "${DATA_DIR}/eula.txt" ]]; then
-    cp "${DATA_DIR}/eula.txt" "${bootstrap_dir}/eula.txt" || {
-      rm -rf "$bootstrap_dir"
-      die "Failed to prepare bootstrap eula.txt"
-    }
+  else
+    # Forge-family run scripts use paths relative to their working directory.
+    # Link only top-level files and runtime libraries; generated directories stay isolated.
+    find "${DATA_DIR}" -mindepth 1 -maxdepth 1 \
+      ! -name server.properties ! -name eula.txt ! -name world \
+      \( -type f -o \( -type d \( -name libraries -o -name versions \) \) \) \
+      -exec ln -s -t "$bootstrap_dir" {} + || {
+        rm -rf "$bootstrap_dir"
+        die "Failed to prepare isolated server.properties bootstrap directory"
+      }
+    if [[ -f "${DATA_DIR}/eula.txt" ]]; then
+      cp "${DATA_DIR}/eula.txt" "${bootstrap_dir}/eula.txt" || {
+        rm -rf "$bootstrap_dir"
+        die "Failed to prepare bootstrap eula.txt"
+      }
+    fi
   fi
 
   log INFO "Running isolated legacy server.properties compatibility fallback"
