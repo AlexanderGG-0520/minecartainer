@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - {id: vanilla-legacy, type: vanilla, version: "1.12.2", java: 8}
-          - {id: vanilla-modern, type: vanilla, version: "1.20.1", java: 17}
+          - {id: vanilla-modern, type: vanilla, version: "1.20.1", java: 17, upgrade: "1.20.2"}
           - {id: paper, type: paper, version: "1.20.1", java: 17, paper: "196"}
           - {id: forge, type: forge, version: "1.20.1", java: 17, forge: "47.4.32"}
           - {id: neoforge, type: neoforge, version: "1.21.1", java: 21, neo: "21.1.269"}
@@ -49,6 +49,7 @@ jobs:
           FORGE_VERSION: ${{ matrix.forge }}
           NEOFORGE_VERSION: ${{ matrix.neo }}
           QA_CREATE: ${{ matrix.create }}
+          QA_UPGRADE_VERSION: ${{ matrix.upgrade }}
           QA_ARTIFACTS_DIR: artifacts/server-lifecycle
         run: bash test/integration/server-lifecycle.sh
       - name: Upload per-cell evidence

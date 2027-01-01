@@ -18,7 +18,7 @@ combinations must be recorded as such rather than omitted.
 | Server / config | Minecraft | Java | Install | Start + SLP readiness | Stop + world persistence | Restart | Auto-update |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Vanilla | 1.12.2 | 8 | Pending | Pending | Pending | Pending | Pending |
-| Vanilla | 1.20.1 | 17, 21 | Pending | Pending | Pending | Pending | Pending |
+| Vanilla | 1.20.1 | 17, 21 | Java 17 Docker passed (60c67c4) | Java 17 passed | RCON scoreboard value persisted on Java 17 | Java 17 passed; Java 21 pending | Pending |
 | Vanilla | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
 | Paper | 1.20.1 | 17, 21 | Pending | Pending | Pending | Pending | Pending |
 | Paper | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
@@ -101,3 +101,11 @@ server-install-reinstall-policy.md; a changed version/build is not supposed to
 silently replace the installed artifact. Upgrade QA must exercise both rejection
 by default and explicit FORCE_REINSTALL on disposable worlds rather than
 introducing an implicit automatic upgrade policy.
+
+
+The first Vanilla 1.20.1 / Java 17 cell passed on commit 60c67c4 (CI
+53090930680); this evidence is scoped to that configuration and revision.
+A follow-up extension adds a forward 1.20.1-to-1.20.2 upgrade: reject version
+drift by default, compare the unchanged install marker, opt in to
+FORCE_REINSTALL, and check the scoreboard after the upgrade and again after
+a clean restart without FORCE_REINSTALL. Upgrade evidence remains pending.

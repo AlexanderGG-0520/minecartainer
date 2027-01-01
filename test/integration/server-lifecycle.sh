@@ -41,7 +41,7 @@ volume_created=true
 docker image inspect --format '{{.Id}}' "$QA_IMAGE" > "$artifacts/image-id.txt"
 docker run --rm --entrypoint java "$QA_IMAGE" -version > "$artifacts/java-version.txt" 2>&1
 printf 'type=%s\nversion=%s\n' "$QA_TYPE" "$QA_VERSION" > "$artifacts/config.txt"
-args=(-e EULA=true -e "TYPE=$QA_TYPE" -e "VERSION=$QA_VERSION"
+args=(-e EULA=true -e "TYPE=$QA_TYPE"
   -e JVM_XMS=512M -e "JVM_XMX=${QA_HEAP:-2G}" -e READY_DELAY=0
   -e VIEW_DISTANCE=4 -e SIMULATION_DISTANCE=4
   -e ENABLE_RCON=true -e RCON_PASSWORD=disposable-qa-rcon
@@ -76,7 +76,8 @@ rcon() {
 
 start_server() {
   local stage="$1" deadline
-  docker run -d --name "$name" --memory=5g --cpus=2 "${args[@]}" "$QA_IMAGE" >/dev/null
+  shift
+  docker run -d --name "$name" --memory=5g --cpus=2 "${args[@]}" -e "VERSION=$QA_VERSION" "$@" "$QA_IMAGE" >/dev/null
   container_created=true
   deadline=$((SECONDS + 1500))
   while (( SECONDS < deadline )); do
@@ -148,4 +149,35 @@ if [[ "${QA_CREATE:-false}" == true ]]; then
   grep -F 'Test passed' "$artifacts/create-after.txt"
 fi
 stop_server second
+
+if [[ -n "${QA_UPGRADE_VERSION:-}" ]]; then
+  # Managed installs reject version drift by default; an operator must opt in.
+  # Test forward migration only, using this run's disposable world.
+  [[ "$QA_TYPE" == vanilla && "$QA_VERSION" == 1.20.1 && "$QA_UPGRADE_VERSION" == 1.20.2 ]] || exit 2
+  docker run -d --name "$name" --memory=5g --cpus=2 "${args[@]}" \
+    -e "VERSION=$QA_UPGRADE_VERSION" "$QA_IMAGE" >/dev/null
+  container_created=true
+  rejected_exit="$(timeout 120s docker wait "$name")"
+  if [[ ! "$rejected_exit" =~ ^[0-9]+$ ]] || (( rejected_exit == 0 )); then
+    echo "Expected rejected upgrade to exit nonzero, got: $rejected_exit" >&2
+    exit 1
+  fi
+  docker logs "$name" > "$artifacts/upgrade-rejected.log" 2>&1
+  grep -F 'FORCE_REINSTALL=true' "$artifacts/upgrade-rejected.log"
+  docker rm "$name" >/dev/null
+  container_created=false
+  docker run --rm --entrypoint cat --mount "type=volume,source=$volume,target=/data" \
+    "$QA_IMAGE" /data/.server-install.json > "$artifacts/upgrade-rejected-install.json"
+  cmp "$artifacts/initial-install.json" "$artifacts/upgrade-rejected-install.json"
+
+  # An explicitly requested upgrade must retain actual Minecraft game data.
+  QA_VERSION="$QA_UPGRADE_VERSION"
+  start_server upgraded -e FORCE_REINSTALL=true
+  score_check after-upgrade
+  stop_server upgraded
+  start_server upgraded-restart
+  cmp "$artifacts/upgraded-install.json" "$artifacts/upgraded-restart-install.json"
+  score_check after-upgraded-restart
+  stop_server upgraded-restart
+fi
 printf 'PASS type=%s version=%s\n' "$QA_TYPE" "$QA_VERSION" | tee "$artifacts/result.txt"
