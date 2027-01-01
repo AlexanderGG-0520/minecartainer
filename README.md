@@ -588,6 +588,7 @@ Managed install artifact expectations:
 - `vanilla`, `paper`, and `purpur` use `/data/server.jar`.
 - `fabric` uses `/data/fabric-server-launch.jar`.
 - `forge` and `neoforge` install and run through `/data/run.sh`.
+- NeoForge defaults to the highest stable build matching the requested Minecraft release, or the highest beta when no stable build exists. Pin `NEOFORGE_VERSION` for repeatable installs; an unknown release fails rather than selecting another Minecraft version.
 - `velocity` uses `/data/velocity.jar` and does not use `server.properties`.
 
 `TYPE=spigot` can run an existing `/data/server.jar`, but the entrypoint does not currently provide a

@@ -233,6 +233,34 @@ install_forge_server_artifact() {
   log INFO "Forge installed marker created: ${MARKER}"
 }
 
+# NeoForge's version prefix identifies the target Minecraft release.
+# 1.x omits the leading 1; newer releases include all three components.
+# Prefer the highest stable build, or the highest beta if no stable exists.
+resolve_neoforge_latest_version() {
+  local minecraft="$1" json="$2" prefix
+  if [[ "$minecraft" =~ ^1\.([0-9]+)(\.([0-9]+))?$ ]]; then
+    prefix="${BASH_REMATCH[1]}.${BASH_REMATCH[3]:-0}."
+  elif [[ "$minecraft" =~ ^([0-9]+)\.([0-9]+)(\.([0-9]+))?$ ]]; then
+    prefix="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[4]:-0}."
+  else
+    return 1
+  fi
+
+  jq -er --arg prefix "$prefix" '
+    if type == "object" and (.versions | type == "array") then
+      [.versions[]
+        | select(type == "string")
+        | select(startswith($prefix))
+        | ltrimstr($prefix)
+        | select(test("^[0-9]+(-beta)?$"))]
+      | sort_by([if endswith("-beta") then 0 else 1 end,
+                  (sub("-beta$"; "") | tonumber)])
+      | last // empty
+      | $prefix + .
+    else empty end
+  ' <<< "$json"
+}
+
 install_neoforge_server_artifact() {
   local INSTALLER
   local json
@@ -246,16 +274,11 @@ install_neoforge_server_artifact() {
   META_URL="https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge"
 
   if [[ -z "$NEO_VER" || "$NEO_VER" == "latest" ]]; then
-    log INFO "Resolving latest NeoForge (non-craftmine only)"
-    json="$(curl -fsSL "$META_URL")"
-
-    NEO_VER="$(
-      printf '%s' "$json" | jq -r '
-        .versions[]
-        | select(test("craftmine") | not)
-        | select(test("^21\\.1\\."))
-      ' | head -n 1
-    )"
+    log INFO "Resolving latest NeoForge for MC ${VERSION}"
+    json="$(curl -fsSL "$META_URL")" \
+      || die "Failed to fetch NeoForge version metadata for VERSION=${VERSION}"
+    NEO_VER="$(resolve_neoforge_latest_version "$VERSION" "$json")" \
+      || die "No NeoForge release found for VERSION=${VERSION}; specify a compatible NEOFORGE_VERSION explicitly"
   fi
 
   MARKER="${DATA_DIR}/.installed-neoforge-${VERSION}-${NEO_VER}"

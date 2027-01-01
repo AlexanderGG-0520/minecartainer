@@ -65,6 +65,10 @@ cat > "$tmp/fixtures/forge-promotions.json" <<'EOF'
 }
 EOF
 
+cat > "$tmp/fixtures/neoforge-versions.json" <<'EOF'
+{"versions":["21.8.9","21.1.1-beta","21.8.10","21.8.11-beta","26.1.0.9-beta","26.1.0.10-beta","26.1.2.12","26.1.2.2","21.0.4","0.25w14craftmine.5-beta"]}
+EOF
+
 cat > "$tmp/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -103,6 +107,13 @@ case "$url" in
   https://downloads.example.test/paper-102.jar)
     [[ -n "$out" ]] || exit 44
     printf '%s\n' "fake paper 102 jar" > "$out"
+    ;;
+  https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge)
+    cat "${FIXTURE_DIR:?}/neoforge-versions.json"
+    ;;
+  https://maven.neoforged.net/releases/net/neoforged/neoforge/21.8.10/neoforge-21.8.10-installer.jar)
+    [[ -n "$out" ]] || exit 47
+    printf '%s\n' "fake neoforge installer" > "$out"
     ;;
   https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json)
     cat "${FIXTURE_DIR:?}/forge-promotions.json"
@@ -180,3 +191,26 @@ jq -e '.artifact == "run.sh" and .type == "forge" and .version == "26.1.2" and .
   "$DATA_DIR/.server-install.json" >/dev/null
 grep -F "https://maven.minecraftforge.net/net/minecraftforge/forge/26.1.2-64.0.11/forge-26.1.2-64.0.11-installer.jar" \
   "$CURL_LOG" >/dev/null
+
+# The upstream naming scheme differs between 1.x and 26.x. Latest must select
+# the requested Minecraft branch, not the first 21.1 artifact in the response.
+safe_rm_f "$DATA_DIR/run.sh"
+safe_rm_f "$DATA_DIR/.server-install.json"
+: > "$CURL_LOG"
+VERSION=1.21.8
+install_neoforge_server_artifact
+jq -e '.type == "neoforge" and .version == "1.21.8" and .build == "21.8.10"' "$DATA_DIR/.server-install.json" >/dev/null
+grep -F "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.8.10/neoforge-21.8.10-installer.jar" "$CURL_LOG" >/dev/null
+
+metadata="$(cat "$FIXTURE_DIR/neoforge-versions.json")"
+[[ "$(resolve_neoforge_latest_version 1.21 "$metadata")" == 21.0.4 ]]
+[[ "$(resolve_neoforge_latest_version 26.1 "$metadata")" == 26.1.0.10-beta ]]
+[[ "$(resolve_neoforge_latest_version 26.1.2 "$metadata")" == 26.1.2.12 ]]
+if resolve_neoforge_latest_version 1.20.1 "$metadata"; then
+  echo 'Unexpected NeoForge match for unsupported version' >&2
+  exit 1
+fi
+if resolve_neoforge_latest_version 1.21.8 '{"versions":null}'; then
+  echo 'Unexpected NeoForge match for malformed metadata' >&2
+  exit 1
+fi

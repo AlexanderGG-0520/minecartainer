@@ -457,3 +457,26 @@ test inventory reports 64 mandatory tests. The mandatory suite ran 64 tests:
 62 passed, two failed because rsync is absent (datapacks-source-policy and
 runtime-custom-inputs); no timeouts. The actual runtime and cluster checks
 must run in CI because this workspace has no Docker daemon or kubectl.
+
+
+### Phase 2 finding: NeoForge release selection (High compatibility impact)
+
+The previous latest resolver always selected the first 21.1-series artifact,
+regardless of Minecraft VERSION. A controlled 1.21.8 fixture reproduced an
+attempt to download 21.1.1-beta. The resolver now uses the documented NeoForge
+Minecraft-version prefix (1.x omits the leading 1, newer versions include the
+full release), selects the highest numeric stable build or the highest beta
+when no stable build exists, and fails closed when the requested release is
+not present. Explicit NEOFORGE_VERSION pins remain unchanged. Regression tests
+cover mismatched branches, numerical ordering, beta-only releases, missing
+patch numbers, 26.x, unknown releases and malformed metadata. See
+https://docs.neoforged.net/docs/gettingstarted/versioning/ and
+https://neoforged.net/news/26.1release/.
+
+
+The two missing-rsync failures were addressed without installing system
+packages: a temporary Debian rsync/libpopt extraction was added to the local
+test environment. The repeated full mandatory suite passed 64/64, with no
+timeouts. ShellCheck 0.10.0 passed for the changed shell scripts. The actual
+NeoForge Maven metadata was also queried: 1.21.1, 1.21.8, 26.1, and 26.1.2
+resolved within their own branches.
