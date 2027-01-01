@@ -445,7 +445,7 @@ Added a six-cell real-server Docker compatibility workflow and strengthened
 the existing kind/cluster harness with an actual Minecraft scoreboard mutation
 and persistence assertion across a normal RCON-enabled rollout. Create uses
 a pinned, SHA-512-verified mod and checks its registered block before and after
-restart. Runtime outcomes remain pending until CI runs.
+restart. Runtime outcomes are recorded below after the completed CI runs.
 
 Ordinary integration CI no longer pushes ephemeral GHCR tags. Publishing is
 explicitly opt-in via the integration workflow dispatch input when a branch
@@ -506,8 +506,8 @@ starts, without weakening the game-state persistence assertion.
 CI 53090930680 on 60c67c4 passed Vanilla 1.20.1/Java 17. CI 53091257501 on
 14d81d2 passed the extended Vanilla 1.20.1-to-1.20.2 forward migration:
 default refusal, explicitly forced upgrade, scoreboard value 731 before
-and after upgrade, and a second restart with no FORCE_REINSTALL. CI results
-for the other configurations must be kept distinct from these verified cells.
+and after upgrade, and a second restart with no FORCE_REINSTALL. CI 53091794640 on 5a78e1f passed all six cells, including the subsequent
+Create cell; the result remains scoped to that pinned configuration.
 
 
 CI 53090930680 logs additionally confirm plain Forge 1.20.1/Java 17
@@ -529,6 +529,23 @@ successful process exits and the level.dat persistence check after save.
 The Paper 1.20.1 build 196 / Java 17 rerun also passed CI 53091794640
 (job 164404753417, 5a78e1f), including the harness's real scoreboard
 mutation, graceful stop, level.dat after save and recreation checks.
-The same run's modern Vanilla upgrade cell passed. Create and the latest
-kind/MinIO integration remain pending at this observation; no actual
-user-cluster access, player login, or NFS/SMB/GPU validation is claimed.
+
+
+
+### Completed Docker and kind QA
+
+CI 53091794640 completed successfully for all six real-server Docker cells:
+Vanilla 1.12.2/Java 8, Vanilla 1.20.1/Java 17, Paper 1.20.1 build 196/Java 17,
+Forge 1.20.1/Java 17, NeoForge 1.21.1/Java 21, and Forge with pinned Create
+6.0.8/Java 17. Each harness cell passed its install, readiness, game-state
+mutation and persistence assertions.
+
+CI 53091794660 (5a78e1f) and 53092061350 (60a980b) both passed the complete
+Docker/kind/MinIO lifecycle workflow. The latter loaded its image locally into
+kind, exercised MinIO seeding, PVC-backed server rollout, process restart and
+Pod deletion/recreation, and observed scoreboard mcqa: 731 after rollout
+and again after restart. Both uploaded QA evidence artifacts. These results
+are ephemeral GitHub-hosted kind clusters, not the user's separate cluster.
+
+No real-player login, NFS/SMB/other CSI, GPU, or user's cluster QA is claimed.
+The actual user cluster was not accessed in this continuation.

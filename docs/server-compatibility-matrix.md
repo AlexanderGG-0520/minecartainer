@@ -20,14 +20,14 @@ combinations must be recorded as such rather than omitted.
 | Vanilla | 1.12.2 | 8 | Host and Docker passed after pre-1.14 bootstrap fix (5a78e1f) | Host and Docker SLP passed | Host TERM fallback and Docker RCON shutdown preserved scoreboard | Host and Docker passed | Pending |
 | Vanilla | 1.20.1 | 17, 21 | Java 17 Docker passed | Java 17 passed | RCON scoreboard value persisted on Java 17 | Java 17 passed; Java 21 pending | 1.20.1 → 1.20.2 explicit migration passed (14d81d2); default drift rejected |
 | Vanilla | 1.21.1 | 21, 25 | Java 21 host passed | Java 21 host SLP passed | Java 21 host scoreboard persisted via TERM fallback | Java 21 host passed; container and Java 25 pending | Pending |
-| Paper | 1.20.1 | 17, 21 | Java 17 Docker reached initial readiness | Java 17 SLP and RCON list passed | Initial harness failed before mutation (level.dat not written yet); rerun pending | Pending | Pending |
+| Paper | 1.20.1 | 17, 21 | Java 17 Docker passed (build 196; 5a78e1f) | Java 17 Docker SLP and RCON passed | Scoreboard persisted after graceful stop and container recreation; level.dat checked after save | Java 17 Docker passed | Pending |
 | Paper | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
 | Fabric | 1.20.1 | 17, 21 | Java 17 host passed; Java 21 Docker/kind/Longhorn passed | Java 17 host and Java 21 CI + cluster SLP passed | SIGTERM exit plus world marker across restart/Pod replacement passed; explicit Minecraft save-complete log not observed | Host and Java 21 CI + cluster passed | Pending |
 | Fabric | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
-| Forge | 1.20.1 | 17 | Docker passed (47.4.32; 60c67c4) | Docker SLP passed | RCON scoreboard persisted | Docker passed | Pending |
-| Forge | 1.20.1 + Create | 17, 21 | Pending | Pending | Pending | Pending | Pending |
+| Forge | 1.20.1 | 17 | Docker passed (47.4.32; 5a78e1f) | Docker SLP passed | RCON scoreboard persisted after container recreation | Docker passed | Pending |
+| Forge | 1.20.1 + Create 6.0.8 | 17 | Docker passed (5a78e1f; pinned Modrinth artifact) | Docker SLP passed | Andesite Casing game-state assertion passed across restart | Docker passed | Pending |
 | NeoForge | 1.20.1 + Create | 17, 21 | Pending; upstream artifact availability must be checked at execution | Pending | Pending | Pending | Pending |
-| NeoForge | 1.21.1 | 21, 25 | Java 21 Docker passed (21.1.269; 60c67c4) | Java 21 Docker SLP passed | RCON scoreboard persisted on Java 21 | Java 21 passed; Java 25 pending | Pending |
+| NeoForge | 1.21.1 | 21, 25 | Java 21 Docker passed (21.1.269; 5a78e1f) | Java 21 Docker SLP passed | RCON scoreboard persisted after container recreation | Java 21 Docker passed; Java 25 pending | Pending |
 
 Create is a modded Forge/NeoForge configuration, not a separate `TYPE`. The
 exact supported loader and Create artifact must be resolved before claiming a
@@ -94,8 +94,7 @@ is checked through server commands. Each cell records the image ID, Java
 version, install marker, readiness, Minecraft scoreboard value before and
 after a normal container stop and recreation, and shutdown logs. The kind
 harness also verifies a scoreboard across a normal RCON-enabled rollout.
-These new checks are pending until an actual CI run reports evidence; no
-previous matrix status is promoted based on harness creation alone.
+These checks completed successfully in CI 53091794640; the evidence is recorded below.
 
 Managed server artifact upgrades are deliberately opt-in, as documented in
 server-install-reinstall-policy.md; a changed version/build is not supposed to
@@ -144,5 +143,13 @@ timeout for that exact configuration.
 Paper 1.20.1 build 196 / Java 17 passed the corrected Docker lifecycle cell
 on CI 53091794640 (job 164404753417, 5a78e1f), including the required
 scoreboard and post-save persistence assertions. The modern Vanilla upgrade
-cell also passed on that revision. Create and newer kind/MinIO results are
-not yet confirmed.
+cell also passed on that revision.
+
+
+CI 53091794640 completed all six pinned Docker compatibility cells, including
+Forge with Create 6.0.8, with successful lifecycle and game-state persistence
+assertions. CI 53091794660 and 53092061350 passed Docker/kind/MinIO lifecycle
+QA. The newer run confirmed scoreboard mcqa: 731 after rollout and Pod
+recreation. This evidence comes from isolated ephemeral kind clusters; it does
+not certify the user's separate cluster, real player login, NFS, SMB, other
+CSI drivers, or GPU workloads.
