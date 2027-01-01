@@ -90,7 +90,11 @@ start_server() {
       date -u +%FT%TZ > "$artifacts/$stage-ready.txt"
       docker exec "$name" cat /data/.server-install.json > "$artifacts/$stage-install.json"
       jq -e --arg type "$QA_TYPE" --arg version "$QA_VERSION" '.type == $type and .version == $version' "$artifacts/$stage-install.json" >/dev/null
-      docker exec "$name" test -s /data/world/level.dat
+      # Paper may not write level.dat until its first save. Require it only
+      # when loading an already stopped and persisted world.
+      if [[ "$stage" != initial ]]; then
+        docker exec "$name" test -s /data/world/level.dat
+      fi
       return 0
     fi
     sleep 5
@@ -125,6 +129,8 @@ stop_server() {
   fi
   docker rm "$name" >/dev/null
   container_created=false
+  docker run --rm --entrypoint test --mount "type=volume,source=$volume,target=/data" \
+    "$QA_IMAGE" -s /data/world/level.dat
 }
 
 start_server initial

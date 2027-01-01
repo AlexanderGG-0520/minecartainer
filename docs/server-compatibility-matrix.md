@@ -17,10 +17,10 @@ combinations must be recorded as such rather than omitted.
 
 | Server / config | Minecraft | Java | Install | Start + SLP readiness | Stop + world persistence | Restart | Auto-update |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Vanilla | 1.12.2 | 8 | Pending | Pending | Pending | Pending | Pending |
-| Vanilla | 1.20.1 | 17, 21 | Java 17 Docker passed (60c67c4) | Java 17 passed | RCON scoreboard value persisted on Java 17 | Java 17 passed; Java 21 pending | Pending |
-| Vanilla | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
-| Paper | 1.20.1 | 17, 21 | Pending | Pending | Pending | Pending | Pending |
+| Vanilla | 1.12.2 | 8 | Host passed (pre-1.14 bootstrap fix); earlier Docker failed | Host SLP passed | Host scoreboard persisted through TERM fallback | Host passed; new Docker run pending | Pending |
+| Vanilla | 1.20.1 | 17, 21 | Java 17 Docker passed | Java 17 passed | RCON scoreboard value persisted on Java 17 | Java 17 passed; Java 21 pending | 1.20.1 → 1.20.2 explicit migration passed (14d81d2); default drift rejected |
+| Vanilla | 1.21.1 | 21, 25 | Java 21 host passed | Java 21 host SLP passed | Java 21 host scoreboard persisted via TERM fallback | Java 21 host passed; container and Java 25 pending | Pending |
+| Paper | 1.20.1 | 17, 21 | Java 17 Docker reached initial readiness | Java 17 SLP and RCON list passed | Initial harness failed before mutation (level.dat not written yet); rerun pending | Pending | Pending |
 | Paper | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
 | Fabric | 1.20.1 | 17, 21 | Java 17 host passed; Java 21 Docker/kind/Longhorn passed | Java 17 host and Java 21 CI + cluster SLP passed | SIGTERM exit plus world marker across restart/Pod replacement passed; explicit Minecraft save-complete log not observed | Host and Java 21 CI + cluster passed | Pending |
 | Fabric | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
@@ -108,4 +108,21 @@ The first Vanilla 1.20.1 / Java 17 cell passed on commit 60c67c4 (CI
 A follow-up extension adds a forward 1.20.1-to-1.20.2 upgrade: reject version
 drift by default, compare the unchanged install marker, opt in to
 FORCE_REINSTALL, and check the scoreboard after the upgrade and again after
-a clean restart without FORCE_REINSTALL. Upgrade evidence remains pending.
+a clean restart without FORCE_REINSTALL. CI 53091257501 at 14d81d2 passed the complete Vanilla Java 17 upgrade cell, including preservation of the game-state score through the upgrade and restart.
+
+
+Earlier CI 53090930680 exposed a real Vanilla 1.12.2 bootstrap timeout:
+pre-1.14 servers do not support --initSettings. The corrected path generates
+properties in isolation with EULA deliberately refused in the temporary
+directory (the operator's actual EULA remains accepted). A real Zulu 8
+1.12.2 host run then installed and booted, responded to SLP and RCON, wrote a
+score of 731, stopped via TERM fallback because the launcher had no RCON
+client, and retained the score after restart. First download failed with an
+HTTP/2 transport error; retry on the same disposable data directory succeeded.
+A separate OpenJDK 21 Vanilla 1.21.1 host run also preserved the scoreboard
+through the same TERM fallback. Neither is a Docker or real-cluster result.
+
+Paper 1.20.1 reached readiness and answered RCON before the first test checked
+world/level.dat. That check was premature for its first save. The harness now
+requires level.dat after stopping and on subsequent starts, while retaining the
+strict actual scoreboard mutation and restart assertions.
