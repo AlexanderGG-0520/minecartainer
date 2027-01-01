@@ -49,15 +49,16 @@ design notes can describe earlier behavior: implementation is authoritative.
 Phase 0 is an overview, not the detailed audit or proof that all combinations
 work. The baseline rerun is complete.
 
-## Phase 1 — source audit complete; compatibility execution in progress
+## Phase 1 — source audit complete; compatibility execution ongoing
 
 The repository-wide source/configuration/CI/documentation audit is complete
 against the review gates below. Confirmed findings are classified and tracked
-in this document; fixes have regression coverage. Phase 1 is not closed for
-release readiness because the actual loader/JVM compatibility matrix, alternate
-storage backends and GPU execution still need evidence.
+in this document; fixes have regression coverage. Container QA now covers six
+pinned Docker server cells and isolated kind/MinIO lifecycle runs. Phase 1 is
+not closed for release readiness: the broader runtime matrix, alternate storage
+backends and GPU execution still need evidence.
 
-## Confirmed findings (audit incomplete)
+## Confirmed findings (source audit complete)
 
 ### High — shutdown fallback sent the same signal twice to the JVM
 
@@ -106,8 +107,9 @@ storage backends and GPU execution still need evidence.
   native `@file` path, and Forge/NeoForge retain `run.sh` behavior.
 - Validation: deterministic dispatch and parser tests; actual Zulu 8, 11, 17,
   21 and 25 launcher comparison covering order, spaces, quotes, escapes,
-  comments and continuations. A container CI regression is added but has not
-  been run locally. Full Minecraft/loader compatibility remains unverified.
+  comments and continuations. The Java 8 Vanilla 1.12.2 container boot and
+  persistence regression passed in CI 53091794640. Other Java 8 server types
+  and loader combinations remain unverified.
 
 ### Low — stale readiness marker survives failed preflight
 
@@ -121,7 +123,7 @@ storage backends and GPU execution still need evidence.
   `test/preflight-readiness-smoke.sh` failed before the fix and passed after it.
 - Validation after the fix: 57/57 mandatory tests passed, no timeouts; all Bash
   files passed syntax checks, and changed shell files passed ShellCheck 0.10.0.
-  No container or Kubernetes QA has been performed.
+  Later Docker and isolated kind QA passed; see the completed QA records below.
 - Additional isolated-process tests cover server crash, SIGTERM, SIGKILL and
   restart, installation failure, install-only and repeated restart. SIGKILL
   cannot remove a marker immediately; the next preflight clears it.
@@ -182,12 +184,9 @@ The disposable server directory was removed after testing. Selected non-secret
 log lines are in `/tmp/minecartainer-fabric-host-qa.log` until temporary files
 are cleaned.
 
-Latest completed mandatory suite before the logical commits: 63/63 passed, no
-timeouts. CI inventory has 65 tests: 63 mandatory, plus two local-JDK external
-checks. Both external checks passed locally (Zulu argument comparison 8/11/17/
-21/25, and Java 17 shutdown hook). ShellCheck reported no findings for the full
-script set; its process has not yet returned, so completion status needs a
-bounded rerun. Docker/Kubernetes QA and the complete audit are still open.
+At this historical checkpoint, 63 mandatory tests passed and two external JDK
+checks passed locally. The expanded suite later passed 64/64, ShellCheck passed,
+and Docker/kind QA results are recorded in the Phase 2 section below.
 
 Logical commits on `quality/comprehensive-audit`:
 
@@ -210,7 +209,7 @@ Logical commits on `quality/comprehensive-audit`:
 
 No production PVC, world, cluster, or deployment may be modified.
 
-## Readiness implementation and regression coverage
+## Readiness implementation and regression coverage (initial status)
 
 The working tree replaces fixed-delay readiness publication with a Minecraft
 Server List Ping loop. `READY_DELAY` remains a compatibility minimum; after it,
@@ -239,8 +238,9 @@ not a container. The latest full mandatory suite passed 64/64 with no
 timeouts. Bash syntax and Kubernetes YAML parsing passed. ShellCheck is not
 installed on this host.
 
-Docker remains unavailable. The cluster sandbox namespace is empty but lacks
-verified QA ownership and storage isolation; no resources were created. The
+At this initial checkpoint, Docker was unavailable and the cluster sandbox
+namespace lacked verified QA ownership and storage isolation, so no resources
+were created there. Later isolated CI kind QA is recorded below. The
 backup publisher continues to use a same-directory hard link because it gives
 atomic no-replace publication. It deliberately fails closed on filesystems
 without hard-link support; no safe portable fallback has been established for
@@ -293,7 +293,8 @@ could race another reset unless ownership and concurrency are re-established.
 The Longhorn-backed disposable PVC test checks hard-link identity on the
 mounted CSI volume, backup failure retention, forced Java restart, Pod deletion
 and rollout world-marker persistence. CI kind uses its disposable local-path
-PVC and independently runs the same lifecycle checks. Those results apply only
+PVC and independently runs the same lifecycle checks. The newer kind runs
+53091794660 and 53092061350 also passed. Those results apply only
 to the tested Longhorn and kind filesystems; NFS and SMB require tests against
 the concrete server/export, CSI driver, protocol and mount options.
 `docs/server-compatibility-matrix.md` records this boundary and keeps untested
@@ -309,25 +310,24 @@ sync, startup/readiness/liveness probes, Java crash recovery, SIGTERM process
 exit, rollout and Pod recreation, PVC world markers, RCON disabled/enabled,
 and Longhorn hard-link behavior; and deletes only that namespace in an EXIT
 cleanup. CI saves a 14-day artifact containing rendered manifests, events,
-pod state and server logs. Pushes on this branch publish a `quality-<sha>`
-GHCR tag for the explicitly authorized isolated cluster run. The separate
-manual cleanup workflow can delete that exact temporary tag afterward.
+pod state and server logs. An earlier workflow revision published a
+`quality-<sha>` GHCR tag for cluster QA. The current integration workflow skips publication by default and requires
+an explicit opt-in. The earlier tag and cleanup limitation are recorded below.
 
-The current cluster has production workloads in other namespaces. No existing
-namespace, Pod, PVC, Secret or world has been changed. Before the disposable
-namespace is created, check remaining node/storage capacity and confirm the
-namespace name does not already exist. The test script refuses to reuse an
-existing namespace. Local Docker remains unavailable; a CI run is required to
-build the image.
+At the time of the initial QA planning, the cluster had production workloads
+in other namespaces, so the test was restricted to a fresh namespace and
+capacity checks. Authorized isolated QA later completed and cleaned up its
+namespace and generated PV. Local Docker remains unavailable; Docker QA ran in
+GitHub Actions.
 
 The first real-cluster attempt exposed a QA harness dependency change: the
 historical `minio/minio` Docker Hub image returned `ImagePullBackOff` with
 `requested access to the resource is denied`. MinIO's community server image
 is no longer publicly pullable from that registry. The QA manifest now pins a
 public community-built, source-derived MinIO image by immutable OCI digest.
-Only the new QA MinIO Deployment is being updated; the existing `minio`
-namespace was inspected read-only and remains untouched. CI must rerun with
-the corrected image before either MinIO QA path is counted as passed.
+Only the disposable QA MinIO Deployment was updated; the existing `minio`
+namespace was inspected read-only and left untouched. Subsequent CI and kind
+runs passed using the corrected pinned image.
 
 The same Fabric first boot then exposed a product timeout defect. On the
 restricted QA Pod, `java -jar fabric-server-launch.jar --initSettings nogui`
@@ -336,10 +336,10 @@ returned timeout status 124 before generating `server.properties`. The image
 already allowed this timeout to be configured, and Forge/NeoForge used 90s.
 The default for all server-property bootstrap methods is now 90s; an explicit
 environment override still wins. Updating the shared bootstrap smoke from
-15s to 90s failed before the code change and passed after it. The current
-disposable Pod was rolled out with the 90s override to continue the broader
-lifecycle checks; the rebuilt CI image must verify the new default without an
-override.
+15s to 90s failed before the code change and passed after it. The initial
+disposable Pod used a 90s override to continue broader lifecycle checks. The
+default was later exercised by CI without that workaround, and the Docker/kind
+workflows passed.
 
 The authorized Longhorn cluster run then exercised Fabric 1.20.1 with Java 21:
 initial installation and status ping, MinIO configuration sync, RCON-disabled
@@ -403,40 +403,40 @@ does not substitute for the CI result.
   confirming that all chunks were saved. The container logged successful server
   process exit and the world marker remained after restart. This proves the
   tested lifecycle and persistence checks, not a complete save guarantee.
-- Java 8 launcher parser regression tests passed, but a full Java 8 Minecraft
-  server boot was not run. The actual container compatibility matrix beyond
-  Fabric 1.20.1 on Java 21 remains pending; no Create modpack, automatic update,
-  NFS, SMB, alternate CSI or GPU runtime was tested.
+- Java 8 Vanilla 1.12.2 boot and persistence passed in Docker CI. The six-cell
+  tested matrix is recorded below; it does not certify every accepted server
+  type/version/JVM combination. Explicit artifact-upgrade QA passed for Vanilla
+  1.20.1 to 1.20.2; automatic upgrades remain intentionally opt-in. NFS, SMB,
+  other CSI filesystems and GPU runtime remain untested.
 
 ### Audit closure criteria and remaining matrix
 
-Phase 1 review is considered closed only after checking each implementation
-area against its owning smoke tests and the failure modes in the audit request:
+Source review and regression coverage are complete for the listed areas.
+Compatibility, storage and GPU execution gates remain tracked separately:
 
 | Area | Evidence / completion gate | State |
 | --- | --- | --- |
-| Startup, Java argument files, signals, process identity | Java parser tests, lifecycle tests, readiness regression suite, full manifest | Reviewed; runtime/JVM matrix still pending |
+| Startup, Java argument files, signals, process identity | Java parser tests, lifecycle tests, readiness regression suite, full manifest | Source review and mandatory regression suite passed; broader runtime/JVM matrix remains open |
 | World ownership, reset backup, world archive extraction | world install/reset, symlink archive and backup failure tests; actual disposable PVC checks | Source/test audit and Longhorn/kind QA passed; other filesystems pending |
 | S3 clients, content sync, downloads and API handling | S3/plugin failures, Modrinth, CurseForge, atomic download and path-policy tests | Source/test audit and MinIO CI/cluster QA passed |
-| Runtime resolvers and server installers | runtime marker, loader resolver, server artifact and release-source tests | Reviewed; real server combinations in matrix remain pending |
+| Runtime resolvers and server installers | runtime marker, loader resolver, server artifact and release-source tests | Source review and six pinned Docker server cells passed; remaining combinations are in the matrix |
 | Container targets and GPU image | Dockerfile static checks, base-image/GPU pin checks | Static review done; daemon/GPU execution pending |
 | Kubernetes examples and probes | examples and QA manifests reviewed; probe harness added | Isolated kind and authorized cluster QA passed |
 | CI workflows and test inventory | current lint/runtime/release workflows and inventory reviewed; integration workflow added | CI `51693777828` passed; 512M run failure is recorded |
 | Documentation and interfaces | README, contributor guidance, examples and env names compared to source | Reviewed; this matrix and storage boundary added |
 
 Detailed compatibility outcomes are tracked in
-`docs/server-compatibility-matrix.md`. Vanilla, Paper, Forge, NeoForge,
-Create-modified servers and the remaining accepted types are not blanket-
-certified by the successful Fabric 1.20.1 / Java 21 runs. The overall project
-remains incomplete until the supported matrix, auto-update, alternate storage
-and other explicitly pending QA gates receive evidence.
+`docs/server-compatibility-matrix.md`. The six pinned Docker cells and isolated
+kind/MinIO lifecycle runs have passed, but this does not certify every accepted
+server type/version/JVM combination. Explicit Vanilla artifact-upgrade QA has
+passed; the project remains in progress while untested runtime types, storage
+backends and GPU execution remain open.
 
 The first GitHub Actions run (`51687231512`) stopped in ShellCheck before the
-image build. It reported a missing source annotation in `preflight.sh` and two
-child-shell expansion annotations in the readiness lifecycle test. The source
-directive and the two explanatory ShellCheck directives are now added. No
-test assertions or lint rules were changed. The workflow must be rerun before
-CI/container QA is considered successful.
+image build. Its missing source annotation and two child-shell expansion
+annotations were fixed without changing test assertions or lint rules. Later CI
+runs passed ShellCheck and container/kind QA; the original failure is retained
+here as history.
 
 
 ## Phase 2 continuation
