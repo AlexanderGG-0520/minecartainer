@@ -170,4 +170,31 @@ final_pod="$("$kubectl_bin" get pod -n "$namespace" -l app=minecartainer-qa -o j
 "$kubectl_bin" exec -n "$namespace" "$final_pod" -- bash -euo pipefail -c \
   'grep -qx "enable-rcon=true" /data/server.properties; /usr/local/bin/mcrcon -H 127.0.0.1 -P 25575 -p "$RCON_PASSWORD" list >/dev/null'
 "$kubectl_bin" logs -n "$namespace" "$final_pod" > "$artifacts/rcon-enabled-server.log" 2>&1
+# Mutate game state through RCON; a filesystem marker alone does not prove
+# Minecraft actually saved its own data. Do not issue an explicit save here:
+# the normal TERM/RCON shutdown path must do that work.
+qa_rcon() {
+  local pod="$1" command="$2"
+  # shellcheck disable=SC2016 # The password is expanded inside the Pod.
+  "$kubectl_bin" exec -n "$namespace" "$pod" -- bash -euo pipefail -c \
+    'timeout 20s /usr/local/bin/mcrcon -H 127.0.0.1 -P 25575 -p "$RCON_PASSWORD" "$1"' _ "$command"
+}
+qa_rcon "$final_pod" 'scoreboard objectives add mcqa dummy' > "$artifacts/game-objective.txt"
+qa_rcon "$final_pod" 'scoreboard players set QAProbe mcqa 731' > "$artifacts/game-mutation.txt"
+qa_rcon "$final_pod" 'scoreboard players get QAProbe mcqa' | tee "$artifacts/game-before-stop.txt"
+grep -Eq 'QAProbe has 731([^0-9]|$)' "$artifacts/game-before-stop.txt"
+"$kubectl_bin" logs -f -n "$namespace" "$final_pod" > "$artifacts/game-save-shutdown.log" 2>&1 &
+log_follow_pid=$!
+"$kubectl_bin" rollout restart deployment/minecartainer-qa -n "$namespace"
+"$kubectl_bin" rollout status deployment/minecartainer-qa -n "$namespace" --timeout=30m
+wait "$log_follow_pid" || true
+log_follow_pid=''
+grep -F '[shutdown] server process exited' "$artifacts/game-save-shutdown.log"
+if grep -F '[shutdown] SHUTDOWN_TERM_WAIT exhausted, forcing KILL' "$artifacts/game-save-shutdown.log"; then
+  echo 'Game-state test required forced KILL' >&2
+  exit 1
+fi
+final_pod="$("$kubectl_bin" get pod -n "$namespace" -l app=minecartainer-qa -o jsonpath='{.items[0].metadata.name}')"
+qa_rcon "$final_pod" 'scoreboard players get QAProbe mcqa' | tee "$artifacts/game-after-restart.txt"
+grep -Eq 'QAProbe has 731([^0-9]|$)' "$artifacts/game-after-restart.txt"
 printf 'Kubernetes QA passed: namespace=%s image=%s\n' "$namespace" "$image" | tee "$artifacts/result.txt"

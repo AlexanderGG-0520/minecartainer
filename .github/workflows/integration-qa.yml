@@ -4,6 +4,12 @@ on:
   push:
     branches: [main, "quality/**"]
   pull_request: {}
+  workflow_dispatch:
+    inputs:
+      publish_qa_image:
+        description: Publish an ephemeral GHCR tag for an authorized external cluster test
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,7 +33,7 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           scripts=(entrypoint.sh scripts/lib/*.sh scripts/ci/*.sh test/*.sh test/k8s/*.sh)
-          bash -n "${scripts[@]}"
+          for script in "${scripts[@]}"; do bash -n "$script"; done
           shellcheck -x -s bash "${scripts[@]}"
           python3 test/ci-test-inventory-smoke.py
           python3 - <<'PY'
@@ -56,7 +62,7 @@ jobs:
 
       - name: Push an ephemeral image tag for authorized cluster QA
         id: qa-image
-        if: github.event_name == 'push'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_qa_image
         env:
           GH_TOKEN: ${{ github.token }}
           IMAGE: ghcr.io/alexandergg-0520/minecraft-server:quality-${{ github.sha }}

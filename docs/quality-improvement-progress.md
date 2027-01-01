@@ -437,3 +437,23 @@ child-shell expansion annotations in the readiness lifecycle test. The source
 directive and the two explanatory ShellCheck directives are now added. No
 test assertions or lint rules were changed. The workflow must be rerun before
 CI/container QA is considered successful.
+
+
+## Phase 2 continuation
+
+Added a six-cell real-server Docker compatibility workflow and strengthened
+the existing kind/cluster harness with an actual Minecraft scoreboard mutation
+and persistence assertion across a normal RCON-enabled rollout. Create uses
+a pinned, SHA-512-verified mod and checks its registered block before and after
+restart. Runtime outcomes remain pending until CI runs.
+
+Ordinary integration CI no longer pushes ephemeral GHCR tags. Publishing is
+explicitly opt-in via the integration workflow dispatch input when a branch
+with the workflow is dispatchable. The old QA tag remains untouched. No
+production resources were modified.
+
+Local continuation checks: shell syntax and workflow YAML parsing passed; the
+test inventory reports 64 mandatory tests. The mandatory suite ran 64 tests:
+62 passed, two failed because rsync is absent (datapacks-source-policy and
+runtime-custom-inputs); no timeouts. The actual runtime and cluster checks
+must run in CI because this workspace has no Docker daemon or kubectl.

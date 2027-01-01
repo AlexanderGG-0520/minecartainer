@@ -17,6 +17,7 @@ combinations must be recorded as such rather than omitted.
 
 | Server / config | Minecraft | Java | Install | Start + SLP readiness | Stop + world persistence | Restart | Auto-update |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| Vanilla | 1.12.2 | 8 | Pending | Pending | Pending | Pending | Pending |
 | Vanilla | 1.20.1 | 17, 21 | Pending | Pending | Pending | Pending | Pending |
 | Vanilla | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
 | Paper | 1.20.1 | 17, 21 | Pending | Pending | Pending | Pending | Pending |
@@ -78,3 +79,25 @@ SIGKILL, but the user world and existing destination backup remain intact. A
 normal command failure removes the temporary file. NFS, SMB and other CSI
 semantics cannot be inferred from Kubernetes volume type alone; the concrete
 driver and backing filesystem must be tested.
+
+
+## Phase 2 real-server QA harness
+
+The server compatibility workflow builds the actual runtime images and boots
+six isolated single-writer Docker configurations: Vanilla 1.12.2 / Java 8,
+Vanilla 1.20.1 / Java 17, Paper 1.20.1 build 196 / Java 17, Forge 1.20.1
+47.4.32 / Java 17, NeoForge 1.21.1 21.1.269 / Java 21, and Forge 1.20.1
+with Create 6.0.8 / Java 17. The Create artifact is pinned to Modrinth version
+8amzvn9x and its SHA-512; the registered and persisted Andesite Casing block
+is checked through server commands. Each cell records the image ID, Java
+version, install marker, readiness, Minecraft scoreboard value before and
+after a normal container stop and recreation, and shutdown logs. The kind
+harness also verifies a scoreboard across a normal RCON-enabled rollout.
+These new checks are pending until an actual CI run reports evidence; no
+previous matrix status is promoted based on harness creation alone.
+
+Managed server artifact upgrades are deliberately opt-in, as documented in
+server-install-reinstall-policy.md; a changed version/build is not supposed to
+silently replace the installed artifact. Upgrade QA must exercise both rejection
+by default and explicit FORCE_REINSTALL on disposable worlds rather than
+introducing an implicit automatic upgrade policy.

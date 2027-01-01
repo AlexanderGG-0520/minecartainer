@@ -1,0 +1,61 @@
+name: Server Compatibility QA
+
+on:
+  push:
+    branches: [quality/comprehensive-audit]
+    paths:
+      - 'Dockerfile'
+      - 'entrypoint.sh'
+      - 'scripts/**'
+      - 'test/integration/**'
+      - '.github/workflows/server-compatibility-qa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lifecycle:
+    name: ${{ matrix.id }} (Java ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {id: vanilla-legacy, type: vanilla, version: "1.12.2", java: 8}
+          - {id: vanilla-modern, type: vanilla, version: "1.20.1", java: 17}
+          - {id: paper, type: paper, version: "1.20.1", java: 17, paper: "196"}
+          - {id: forge, type: forge, version: "1.20.1", java: 17, forge: "47.4.32"}
+          - {id: neoforge, type: neoforge, version: "1.21.1", java: 21, neo: "21.1.269"}
+          - {id: forge-create, type: forge, version: "1.20.1", java: 17, forge: "47.4.32", create: "true"}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check harness syntax
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+          bash -n test/integration/server-lifecycle.sh
+          shellcheck test/integration/server-lifecycle.sh
+      - name: Build actual runtime
+        run: docker build --target runtime-jre${{ matrix.java }} -t minecartainer-compat:${{ github.sha }} .
+      - name: Install, start, mutate game state, stop and restart
+        env:
+          QA_IMAGE: minecartainer-compat:${{ github.sha }}
+          QA_TYPE: ${{ matrix.type }}
+          QA_VERSION: ${{ matrix.version }}
+          PAPER_BUILD: ${{ matrix.paper }}
+          FORGE_VERSION: ${{ matrix.forge }}
+          NEOFORGE_VERSION: ${{ matrix.neo }}
+          QA_CREATE: ${{ matrix.create }}
+          QA_ARTIFACTS_DIR: artifacts/server-lifecycle
+        run: bash test/integration/server-lifecycle.sh
+      - name: Upload per-cell evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compatibility-${{ matrix.id }}-${{ github.run_id }}
+          path: artifacts/server-lifecycle/
+          if-no-files-found: warn
+          retention-days: 14
