@@ -508,3 +508,20 @@ CI 53090930680 on 60c67c4 passed Vanilla 1.20.1/Java 17. CI 53091257501 on
 default refusal, explicitly forced upgrade, scoreboard value 731 before
 and after upgrade, and a second restart with no FORCE_REINSTALL. CI results
 for the other configurations must be kept distinct from these verified cells.
+
+
+CI 53090930680 logs additionally confirm plain Forge 1.20.1/Java 17
+(47.4.32) and NeoForge 1.21.1/Java 21 (21.1.269) passed install, readiness,
+RCON scoreboard mutation, stop and restart persistence. Those exact earlier
+revision outcomes do not imply Create passed.
+
+The managed artifact smoke now also injects a partial transfer, empty
+download, and checksum mismatch. The downloader leaves the pre-existing
+artifact unchanged, removes the partial file, and accepts a subsequent
+valid checksum-verified download. This verifies the atomic downloader
+boundary, not full transactional rollback of a forced reinstall.
+
+
+The corrected Java 8 / Vanilla 1.12.2 Docker cell passed CI 53091794640
+(5a78e1f), including the score 731 before and after container recreation,
+successful process exits and the level.dat persistence check after save.

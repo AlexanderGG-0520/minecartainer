@@ -17,16 +17,17 @@ combinations must be recorded as such rather than omitted.
 
 | Server / config | Minecraft | Java | Install | Start + SLP readiness | Stop + world persistence | Restart | Auto-update |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Vanilla | 1.12.2 | 8 | Host passed (pre-1.14 bootstrap fix); earlier Docker failed | Host SLP passed | Host scoreboard persisted through TERM fallback | Host passed; new Docker run pending | Pending |
+| Vanilla | 1.12.2 | 8 | Host and Docker passed after pre-1.14 bootstrap fix (5a78e1f) | Host and Docker SLP passed | Host TERM fallback and Docker RCON shutdown preserved scoreboard | Host and Docker passed | Pending |
 | Vanilla | 1.20.1 | 17, 21 | Java 17 Docker passed | Java 17 passed | RCON scoreboard value persisted on Java 17 | Java 17 passed; Java 21 pending | 1.20.1 → 1.20.2 explicit migration passed (14d81d2); default drift rejected |
 | Vanilla | 1.21.1 | 21, 25 | Java 21 host passed | Java 21 host SLP passed | Java 21 host scoreboard persisted via TERM fallback | Java 21 host passed; container and Java 25 pending | Pending |
 | Paper | 1.20.1 | 17, 21 | Java 17 Docker reached initial readiness | Java 17 SLP and RCON list passed | Initial harness failed before mutation (level.dat not written yet); rerun pending | Pending | Pending |
 | Paper | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
 | Fabric | 1.20.1 | 17, 21 | Java 17 host passed; Java 21 Docker/kind/Longhorn passed | Java 17 host and Java 21 CI + cluster SLP passed | SIGTERM exit plus world marker across restart/Pod replacement passed; explicit Minecraft save-complete log not observed | Host and Java 21 CI + cluster passed | Pending |
 | Fabric | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
+| Forge | 1.20.1 | 17 | Docker passed (47.4.32; 60c67c4) | Docker SLP passed | RCON scoreboard persisted | Docker passed | Pending |
 | Forge | 1.20.1 + Create | 17, 21 | Pending | Pending | Pending | Pending | Pending |
 | NeoForge | 1.20.1 + Create | 17, 21 | Pending; upstream artifact availability must be checked at execution | Pending | Pending | Pending | Pending |
-| NeoForge | 1.21.1 | 21, 25 | Pending | Pending | Pending | Pending | Pending |
+| NeoForge | 1.21.1 | 21, 25 | Java 21 Docker passed (21.1.269; 60c67c4) | Java 21 Docker SLP passed | RCON scoreboard persisted on Java 21 | Java 21 passed; Java 25 pending | Pending |
 
 Create is a modded Forge/NeoForge configuration, not a separate `TYPE`. The
 exact supported loader and Create artifact must be resolved before claiming a
@@ -126,3 +127,16 @@ Paper 1.20.1 reached readiness and answered RCON before the first test checked
 world/level.dat. That check was premature for its first save. The harness now
 requires level.dat after stopping and on subsequent starts, while retaining the
 strict actual scoreboard mutation and restart assertions.
+
+
+CI 53090930680 also completed the plain Forge 1.20.1/Java 17 and NeoForge
+1.21.1/Java 21 cells, with actual scoreboard value 731 before and after
+container recreation and successful graceful process exit. These are
+60c67c4 results with explicitly pinned loader versions; latest-HEAD
+reverification and the Create cell remain separate.
+
+
+The corrected Vanilla Java 8 Docker cell passed CI 53091794640 at 5a78e1f.
+The actual RCON response showed mcqa: 731 before stop and after restart, with
+successful process exit both times. This supersedes the earlier bootstrap
+timeout for that exact configuration.

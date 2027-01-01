@@ -100,6 +100,16 @@ case "$url" in
   https://fill.papermc.io/v3/projects/paper/versions/1.21.8/builds)
     cat "${FIXTURE_DIR:?}/paper-builds.json"
     ;;
+  https://downloads.example.test/partial.jar)
+    printf '%s' partial > "$out"
+    exit 56
+    ;;
+  https://downloads.example.test/empty.jar)
+    : > "$out"
+    ;;
+  https://downloads.example.test/complete.jar)
+    printf '%s' complete > "$out"
+    ;;
   https://downloads.example.test/paper-101.jar)
     [[ -n "$out" ]] || exit 43
     printf '%s\n' "fake paper 101 jar" > "$out"
@@ -214,3 +224,34 @@ if resolve_neoforge_latest_version 1.21.8 '{"versions":null}'; then
   echo 'Unexpected NeoForge match for malformed metadata' >&2
   exit 1
 fi
+
+# Fault injection: downloader publication is atomic. A transport failure,
+# empty response, or bad checksum must leave an existing artifact untouched
+# and must not publish a partial file. (This is the download helper boundary,
+# not a promise of rollback after an explicitly forced reinstall.)
+dest="$DATA_DIR/download-qa.jar"
+printf '%s' existing > "$dest"
+for fixture in partial empty; do
+  if (download_file_atomic "https://downloads.example.test/$fixture.jar" "$dest" "QA artifact"); then
+    echo "Unexpected successful $fixture download" >&2
+    exit 1
+  fi
+  [[ "$(cat "$dest")" == existing ]]
+  [[ -z "$(find "$DATA_DIR" -maxdepth 1 -name '.download-qa.jar.tmp.*' -print -quit)" ]]
+done
+good_sha="$(printf '%s' complete | sha1sum | cut -d' ' -f1)"
+if (download_vanilla_server_atomic 'https://downloads.example.test/complete.jar' 0000000000000000000000000000000000000000 "$dest"); then
+  echo 'Unexpected successful checksum mismatch' >&2
+  exit 1
+fi
+[[ "$(cat "$dest")" == existing ]]
+[[ -z "$(find "$DATA_DIR" -maxdepth 1 -name '.download-qa.jar.tmp.*' -print -quit)" ]]
+if (download_vanilla_server_atomic 'https://downloads.example.test/partial.jar' "$good_sha" "$dest"); then
+  echo 'Unexpected successful partial Vanilla download' >&2
+  exit 1
+fi
+[[ "$(cat "$dest")" == existing ]]
+[[ -z "$(find "$DATA_DIR" -maxdepth 1 -name '.download-qa.jar.tmp.*' -print -quit)" ]]
+download_vanilla_server_atomic 'https://downloads.example.test/complete.jar' "$good_sha" "$dest"
+[[ "$(cat "$dest")" == complete ]]
+[[ -z "$(find "$DATA_DIR" -maxdepth 1 -name '.download-qa.jar.tmp.*' -print -quit)" ]]
